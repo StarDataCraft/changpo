@@ -1,280 +1,285 @@
 import { Game, YEARS, AGE0, PUNCHES, PE } from './engine.js';
-import { DEALS, JOBS, DREAMS, QUESTIONS, MODELS, BIAS, QUARREL, SECTORS } from './data.js';
-import { icon, mister, scene, moveBall, slopeY } from './art.js';
+import { DEALS, LIFE, JOBS, DREAMS, QUESTIONS, MODELS, BIAS, QUARREL, SECTORS } from './data.js';
+import * as St from './art/stage.js';
+import { plate } from './art/illus.js';
+import { EXTRA, GROUPS, modelPlate, EMBLEM } from './codex.js';
+import { paint, memories, poster, SIZES } from './art/panorama.js';
+import { TERMS, LESSONS, TIER, TIERN, gloss, resetTerms, payback, falls, ruler, lever, yearly, calmDiv, odds } from './learn.js';
 
 const $ = (q, r = document) => r.querySelector(q), app = $('#app'), dlg = $('#dlg');
 const store = { get(k) { try { return localStorage.getItem('changpo.' + k); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem('changpo.' + k) : localStorage.setItem('changpo.' + k, v); } catch { /* 私密模式下不保存 */ } } };
-const f = x => { const a = Math.abs(x); if (a < 0.05) return '0'; const s = a >= 100 ? String(Math.round(x)) : (Math.round(x * 10) / 10).toString(); return s.replace('-', '−'); };
-const pct = x => (x * 100).toFixed(x < 0.1 && x > 0 ? 1 : 0).replace(/\.0$/, '') + '%';
+const parse = (t, d) => { try { return JSON.parse(t) ?? d; } catch { return d; } };
+// 数字：正文里从简，账本里对齐到一位小数。负号用真正的减号，千位有逗号
+const f = x => { const a = Math.abs(x); if (a < .05) return '0'; const s = a >= 100 ? Math.round(a).toLocaleString('en-US') : (Math.round(a * 10) / 10).toString(); return (x < 0 ? '−' : '') + s; };
+const f1 = (x, sign) => { const s = Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); return (s === '0.0' ? '' : x < 0 ? '−' : sign ? '+' : '') + s; };
+const pct = x => (x * 100).toFixed(x < .1 && x > 0 ? 1 : 0).replace(/\.0$/, '') + '%';
 const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-let G = null, U = null; // 游戏与界面状态
-let codex = JSON.parse(store.get('codex') || '[]');
+let G = null, U = null, codex = parse(store.get('codex'), []), fresh = [];
+const IDS = ['k', 'b', 'm'].flatMap(g => Object.keys(MODELS).filter(k => MODELS[k].g === g)), no = id => String(IDS.indexOf(id) + 1).padStart(2, '0');
+const wide = () => innerWidth >= 960;
+const PLACES = ['黎明的山顶', '山脊下的小屋', '高山雪原', '雪原的脚印', '冷杉林', '林子深处', '陡峭的山脊', '山脊背风面', '横跨山谷的吊桥', '冰封的湖', '湖的对岸', '石拱铁桥', '山间铁路', '废弃的木屋', '缆车下面', '山腰滑雪场', '傍晚的山村', '教堂的钟声', '远处的城市灯火', '夕阳下的山谷'];
 
-// —— 声音 ——
+// —— 声音：木头、雪、一点钟声 ——
 let ac; const mute = () => store.get('mute') === '1';
 function snd(kind) {
   if (mute()) return; try {
     ac ??= new (window.AudioContext || window.webkitAudioContext)(); const t = ac.currentTime;
-    const tone = (fr, at, d, v = 0.12, type = 'sine') => { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = fr; g.gain.setValueAtTime(v, t + at); g.gain.exponentialRampToValueAtTime(0.001, t + at + d); o.connect(g).connect(ac.destination); o.start(t + at); o.stop(t + at + d); };
-    const click = (at, d, hz) => { const n = ac.sampleRate * d, b = ac.createBuffer(1, n, ac.sampleRate), c = b.getChannelData(0); for (let i = 0; i < n; i++) c[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3; const s = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain(); fl.type = 'bandpass'; fl.frequency.value = hz; g.gain.value = 0.5; s.buffer = b; s.connect(fl).connect(g).connect(ac.destination); s.start(t + at); };
-    if (kind === 'punch') { click(0.3, 0.05, 1800); click(0.36, 0.09, 420); navigator.vibrate?.([0, 300, 25]); }
-    if (kind === 'ask') click(0, 0.05, 2600);
-    if (kind === 'year') click(0, 0.35, 900);
-    if (kind === 'free') [523, 659, 784, 1047].forEach((x, i) => tone(x, i * 0.13, 0.7));
-    if (kind === 'bad') tone(150, 0, 0.35, 0.12, 'triangle');
+    const tone = (fr, at, d, v = .07, type = 'sine') => { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = fr; g.gain.setValueAtTime(.0001, t + at); g.gain.exponentialRampToValueAtTime(v, t + at + .012); g.gain.exponentialRampToValueAtTime(.0001, t + at + d); o.connect(g).connect(ac.destination); o.start(t + at); o.stop(t + at + d + .02); };
+    const noise = (at, d, hz, v = .3, q = 1) => { const n = ac.sampleRate * d, b = ac.createBuffer(1, n, ac.sampleRate), c = b.getChannelData(0); for (let i = 0; i < n; i++) c[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3; const s = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain(); fl.type = 'bandpass'; fl.frequency.value = hz; fl.Q.value = q; g.gain.value = v; s.buffer = b; s.connect(fl).connect(g).connect(ac.destination); s.start(t + at); };
+    if (kind === 'punch') { noise(.3, .05, 1500, .5); noise(.35, .09, 380, .5); navigator.vibrate?.([0, 300, 22]); }
+    if (kind === 'ask') noise(0, .05, 2100, .22); if (kind === 'year') { noise(0, .9, 520, .16, .6); noise(.3, .8, 760, .10, .6); }
+    if (kind === 'free') [392, 587, 784].forEach((x, i) => { tone(x, i * .42, 2.6, .07); tone(x * 2.76, i * .42, 1.1, .012); }); if (kind === 'bad') tone(131, 0, .7, .08, 'triangle');
   } catch { /* 没有声音也能玩 */ }
 }
 function toast(t) { $('.toast')?.remove(); const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t; (dlg.open ? dlg : document.body).append(d); setTimeout(() => d.remove(), 2600); }
-function persist() { if (G && U && !G.s.over) store.set('run', JSON.stringify({ g: G.save(), u: U })); const m = G ? G.s.models.filter(x => !codex.includes(x)) : []; if (m.length) { codex = [...codex, ...m]; store.set('codex', JSON.stringify(codex)); } }
+function keep() { if (G) { const m = G.s.models.filter(x => !codex.includes(x)); if (m.length) { fresh = [...new Set([...fresh, ...m])]; codex = [...codex, ...m]; store.set('codex', JSON.stringify(codex)); } } if (G && U && !G.s.over) store.set('run', JSON.stringify({ g: G.save(), u: U })); }
+// —— 讲解：第一次遇到时讲一次，一屏最多一个 ——
+const teach = () => store.get('teach') !== '0'; let told = parse(store.get('told'), []), saidNow = false;
+function lesson(id, viz = '') { if (!teach() || saidNow || (told.includes(id) && U?.les !== id)) return ''; saidNow = true; if (!told.includes(id)) { told.push(id); store.set('told', JSON.stringify(told)); } if (U) U.les = id; const [t, b] = LESSONS[id]; return `<aside class="lesson"><h3>${t}</h3><p>${b}</p>${viz}</aside>`; }
+
+// —— 取景 ——
+function layout(instant) {
+  const ms = instant ? 0 : 1200; if (document.body.dataset.v === 'cover') return St.frameTo('cover', null, ms); if (document.body.dataset.v === 'end') return;
+  if (wide()) St.frameTo('play', [0, 0, innerWidth - panelW(), innerHeight], ms); else St.frameTo('play', [0, 0, innerWidth, sceneH() + 46], ms);
+}
+const panelW = () => Math.round(Math.max(440, Math.min(600, innerWidth * .37))), sceneH = () => Math.round(Math.min(innerHeight * (innerWidth > 600 ? .42 : .355), 460));
+const view = (v, i) => { document.body.dataset.v = v; layout(i); };
 
 // —— 封面 ——
-function cover() {
-  G = null; U = null; const run = store.get('run'), note = store.get('note'); let at = '';
-  if (run) { try { at = JSON.parse(JSON.parse(run).g).s.year; } catch { store.set('run', null); } }
-  app.innerHTML = `<div class="cover"><div class="hill">${scene()}</div><div class="in"><h1>长坡</h1>
-<p class="lead">从三十岁滚到五十岁，一局大约二十分钟。让资产带来的钱，超过你每年的开销。</p>
-${note ? `<div class="keep">上一局的你留了一句话：<br>${esc(note)}</div>` : ''}
-<div class="go">${at ? `<button class="btn yel" data-a="resume">接着玩（第 ${at} 年）</button><button class="btn alt" data-a="new">重新开一局</button>` : `<button class="btn" data-a="new">从坡顶出发</button>`}
-<div class="links"><button class="link" data-a="how">怎么玩</button><button class="link" data-a="codex">模型册 ${codex.length}/${Object.keys(MODELS).length}</button><button class="link" data-a="quarrel">三个人在哪里吵架</button><button class="link" data-a="about">关于与出处</button></div></div></div></div>`;
-  moveBall(app, 7, 60, null, true); scrollTo(0, 0);
+function cover(instant) {
+  $('#pano')?.remove(); G = null; U = null; const run = store.get('run'), note = store.get('note'); let at = ''; if (run) { try { at = JSON.parse(JSON.parse(run).g).s.year; } catch { store.set('run', null); } }
+  view('cover', instant); St.toCover(instant);
+  app.innerHTML = `<div class="cover"><div class="title"><p class="en" lang="en">The Long Slope</p><h1>长坡</h1><p class="lead">从三十岁滚到五十岁，一局大约二十分钟。让资产带来的钱，超过你每年的开销。</p>
+${note ? `<p class="keep"><span>上一局的你说</span>${esc(note)}</p>` : ''}
+<div class="go">${at ? `<button class="btn" data-a="resume">接着走，第 ${at} 年</button><button class="txt" data-a="new">重新开一局</button>` : `<button class="btn" data-a="new">从坡顶出发</button>`}</div></div>
+<nav class="toc" aria-label="更多"><button data-a="how"><span>怎么玩</span></button><button data-a="codex"><span>模型图鉴</span><i class="num">${codex.length} / ${IDS.length}</i></button><button data-a="quarrel"><span>三个人在哪里吵架</span></button><button data-a="about"><span>关于与出处</span></button></nav></div>`; scrollTo(0, 0);
 }
 let pickJob = null;
+const shell = html => { app.innerHTML = `<div class="game"><div class="window" aria-hidden="true"></div><div class="sheet">${html}</div></div>`; scrollTo(0, 0); };
 function setupJob() {
-  app.innerHTML = `<div class="pick"><h1>三十岁，你是谁？</h1><p class="note">收入、开销、看得懂的行业都不一样。第一次玩，选老师或厨师比较顺手。</p>${JOBS.map(j => `<button class="job" data-a="job" data-v="${j.id}"><h3>${j.n}<span class="num">一年挣 ${j.salary} 万，花 ${f(j.expense)} 万</span></h3><p>${j.d}</p><p class="note">看得懂：${j.circle.join('、')}　手上有 ${j.cash} 万</p></button>`).join('')}</div>`; scrollTo(0, 0);
+  view('play'); shell(`<main class="main pick"><p class="step num">1 / 2</p><h1>三十岁，你是谁？</h1><p class="note">收入、开销、看得懂的行业都不一样。第一次玩，选老师或厨师比较顺手。</p><div class="roster"><div class="rh"><span></span><span>一年挣</span><span>一年花</span><span>剩下</span></div>${JOBS.map(j => `<button class="job" data-a="job" data-v="${j.id}"><b>${j.n}</b><span class="num">${f1(j.salary)}</span><span class="num">${f1(j.expense)}</span><span class="num hi">${f1(j.salary - j.expense)}</span><small>${j.d}<br>看得懂${j.circle.join('、')}。手上有 ${j.cash} 万。</small></button>`).join('')}</div><p class="note">单位：万。</p></main>`);
 }
-function setupDream() {
-  app.innerHTML = `<div class="pick"><h1>你为什么想自由？</h1><p class="note">选一件一直想做、没钱也没空做的事。走出轮子以后，去做它。</p>${DREAMS.map(d => `<button class="job" data-a="dream" data-v="${d.id}"><h3>${d.n}<span class="num">约 ${d.cost} 万</span></h3></button>`).join('')}</div>`; scrollTo(0, 0);
-}
-function start(dream) { G = new Game(pickJob, dream); U = { phase: 'intro', i: 0 }; frame(); render(); }
+function setupDream() { shell(`<main class="main pick"><p class="step num">2 / 2</p><h1>你为什么想自由？</h1><p class="note">选一件一直想做、没钱也没空做的事。走出轮子以后，去做它。</p><div class="roster dreams">${DREAMS.map(d => `<button class="job" data-a="dream" data-v="${d.id}"><b>${d.n}</b><span class="num">约 ${d.cost} 万</span></button>`).join('')}</div></main>`); }
+function start(dream) { G = new Game(pickJob, dream); G.s.seedKey = G.seed >>> 0; U = { phase: 'intro', i: 0 }; resetTerms(); St.setWorld(G.seed >>> 0); frame(); render(); }
 
 // —— 主框架 ——
 function frame() {
-  app.innerHTML = `<div class="game"><div class="hill top">${scene()}</div><div class="stat" id="stat"></div>
-<div class="tabs"><button data-a="ledger">账本</button><button data-a="market">市场先生</button><button data-a="codex">模型册</button></div>
-<div class="cols"><main class="main" id="main" tabindex="-1"></main><aside class="side led" id="side" aria-label="账本"></aside></div></div>`;
+  app.innerHTML = `<div class="game"><div class="window" aria-hidden="true"></div><section class="hud" id="hud" aria-label="你的状况"></section><div class="sheet"><nav class="tabs"><button data-a="ledger">账本</button><button data-a="market">市场先生</button><button data-a="codex">图鉴</button></nav><main class="main" id="main" tabindex="-1"></main></div></div>`;
 }
+let shown = {}; // 数字滚动
+function roll(el, to, fmt) { const k = el.dataset.n, from = shown[k] ?? to; shown[k] = to; if (Math.abs(from - to) < .05 || St.reduced()) { el.textContent = fmt(to); return; } const t0 = performance.now(); const go = t => { const q = Math.min(1, (t - t0) / 560), e = 1 - (1 - q) ** 3; el.textContent = fmt(from + (to - from) * e); if (q < 1 && el.isConnected) requestAnimationFrame(go); }; requestAnimationFrame(go); }
+const monthsOf = (cash, ex) => Math.max(0, Math.floor(cash / ex * 12));
 function stat() {
-  const s = G.s, p = Math.max(0, G.passive()), o = G.outgo(), y = Math.max(1, s.year);
-  $('#stat').innerHTML = `<div class="yr">第 ${y} 年<small>${AGE0 + y - 1} 岁，共 ${YEARS} 年</small></div>
-<div class="gate"><div class="bar" role="img" aria-label="资产收入占开销的 ${Math.round(p / o * 100)}%"><i style="width:${Math.min(100, p / o * 100)}%"></i></div><small class="num"><span>资产收入 ${f(p)}</span><span>开销 ${f(o)}</span></small></div>
-<div class="cash num">${f(s.cash)} 万<small>现金</small></div>`;
-  $('.hill.top').className = 'hill top m-' + (s.mood || 'calm'); $('#side').innerHTML = ledgerHTML(true);
-  moveBall($('.hill.top'), s.year, G.worth(), s.freeYear, !U.moved); U.moved = 1;
+  const s = G.s, p = G.passive(), o = G.outgo(), y = Math.max(1, s.year), k = Math.max(0, Math.min(1, p / o)), w = G.worth(), m = monthsOf(s.cash, s.expense);
+  $('#hud').innerHTML = `<div class="age"><b class="num">${AGE0 + y - 1}</b><span>岁<small>第 ${y} 年，${PLACES[y - 1]}</small></span></div>
+<div class="road"><div class="line" role="img" aria-label="资产收入是开销的百分之${Math.round(p / o * 100)}"><i style="width:${k * 100}%"></i><em style="left:${k * 100}%"></em></div><div class="cap"><span>资产收入 <b class="num" data-n="p"></b></span><span>开销 <b class="num" data-n="o"></b></span></div></div>
+<dl><div><dt>现金</dt><dd class="num" data-n="c"></dd><small class="${m < 4 ? 'warn' : ''}">够花 ${m} 个月</small></div><div class="xw"><dt>净资产</dt><dd class="num" data-n="w"></dd><small>雪球的大小</small></div><div class="xw"><dt>还能出手</dt><dd class="num">${PUNCHES - s.punches}</dd><small>一共 ${PUNCHES} 次</small></div></dl>`;
+  const v = { p: Math.max(0, p), o, c: s.cash, w }; document.querySelectorAll('#hud [data-n]').forEach(e => roll(e, v[e.dataset.n], 'cw'.includes(e.dataset.n) ? x => f(x) + ' 万' : f));
+  const h = s.hist.map(q => q.w); if (U.stage !== s.year) { St.goYear(s.year, w, h, s.mood, U.stage == null && s.year > 0); U.stage = s.year; } else St.setWorth(w);
 }
-function ticket(now) { const n = G.s.punches; return `<div class="ticket"><p><span>出手的机会</span><span class="num">还剩 ${PUNCHES - n} 次</span></p><div class="holes" role="img" aria-label="十个孔，已经打了 ${n} 个">${Array.from({ length: PUNCHES }, (_, i) => `<i class="${i < n ? 'x' : ''} ${now && i === n - 1 ? 'now' : ''}"></i>`).join('')}</div></div>`; }
-const pips = () => `<span class="pips" aria-label="精力还剩 ${G.s.energy}">精力 ${Array.from({ length: Math.max(G.s.energyMax || 3, G.s.energy) }, (_, i) => `<i class="${i < G.s.energy ? 'on' : ''}"></i>`).join('')}</span>`;
-const lens = L => `<div class="lens">${[['k', '看现金流', '清崎'], ['b', '看价值', '巴菲特'], ['m', '反过来看', '芒格']].map(([k, a, b]) => `<div><b>${a}<small>${b}</small></b><span>${L[k]}</span></div>`).join('')}</div>`;
-const gotModels = ids => `<p class="got">模型册：${ids.map(i => `<button data-a="model" data-v="${i}">${MODELS[i].n}</button>`).join('')}</p>`;
+const ticket = now => { const n = G.s.punches; return `<div class="ticket" role="img" aria-label="十个孔，已经打了 ${n} 个"><div class="holes">${Array.from({ length: PUNCHES }, (_, i) => `<i class="${i < n ? 'x' : ''}${now && i === n - 1 ? ' now' : ''}"><span class="num">${i + 1}</span></i>`).join('')}</div><p>出手的机会，还剩 <b class="num">${PUNCHES - n}</b> 次</p></div>`; };
+const pips = () => `<span class="pips" aria-label="精力还剩 ${G.s.energy} 点">精力 ${Array.from({ length: Math.max(G.s.energyMax || 3, G.s.energy) }, (_, i) => `<i class="${i < G.s.energy ? 'on' : ''}"></i>`).join('')}</span>`;
+const lens = L => `<div class="lens">${[['k', '看现金流', '清崎'], ['b', '看价值', '巴菲特'], ['m', '反过来看', '芒格']].map(([k, a, b]) => `<div class="l-${k}"><b>${a}<small>${b}的思路</small></b><p>${gloss(L[k])}</p></div>`).join('')}</div>`;
+const got = ids => `<div class="got">${ids.map(i => `<button data-a="model" data-v="${i}" class="${fresh.includes(i) ? 'new' : ''}"><span>${modelPlate(i, GROUPS[MODELS[i].g][2])}</span>${MODELS[i].n}${fresh.includes(i) ? '<em>新</em>' : ''}</button>`).join('')}</div>`;
 
 function render(top = true) {
-  if (!$('#main')) frame(); stat(); const m = $('#main');
-  m.innerHTML = ({ intro, bill, free, card, out, end })[U.phase](); persist();
-  if (top) { const st = $('.tabs').getBoundingClientRect().bottom + scrollY; if (scrollY > 0 || U.phase !== 'intro') scrollTo(0, Math.min(scrollY, Math.max(0, st - innerHeight * 0.32))); m.focus({ preventScroll: true }); }
+  if (!$('#main')) frame(); saidNow = false; const m = $('#main'); if (document.body.dataset.v !== 'play') view('play'); keep(); stat(); m.innerHTML = ({ intro, bill, free, card, out, end })[U.phase](); m.dataset.p = U.phase; keep();
+  if (top) { const y = wide() ? 0 : Math.max(0, Math.min(scrollY, sceneH() - 96)); if (wide()) $('.sheet').scrollTop = 0; else scrollTo(0, scrollY > 40 ? y : 0); m.focus({ preventScroll: true }); if (!St.reduced()) m.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' }); }
 }
+const acts = (h, c = '') => `<div class="acts ${c}">${h}</div>`;
 function intro() {
   const j = JOBS.find(x => x.id === G.s.job), d = DREAMS.find(x => x.id === G.s.dream);
-  return `<div class="card"><div class="body"><h2>出发之前</h2><p>你是${j.n}，一年能剩下 ${f(j.salary - j.expense)} 万。你想${d.n}。</p>
-<ul class="rules"><li><b>先跑出轮子</b>工资停了就没有了，资产不会。等上面那条黄线填满，你就自由了。</li>
-<li><b>一辈子只出手十次</b>买一门生意、一套房、一只股票，都要在票上打一个孔，打完就没有了。指数基金不用打孔，随时能在「市场先生」那里买。</li>
-<li><b>精力比钱还紧</b>每年大约三点。多问一个问题，就多看清一分。手头太紧、欠债太多时，精力会变少。</li></ul>
-<div style="margin-top:16px">${ticket()}</div><div class="acts"><button class="btn" data-a="next">开始第一年</button></div></div></div>`;
+  return `<h2>出发之前</h2><p class="lede">你是${j.n}，一年能剩下 ${f(j.salary - j.expense)} 万。你想${d.n}。</p>
+<ol class="rules"><li><h3>先跑出轮子</h3><p>工资停了就没有了，资产带来的钱不会。画面里那条细线走到头，就是资产收入追上了开销，你自由了。</p></li><li><h3>一辈子只出手十次</h3><p>买一门生意、一套房、一只股票，都要在票上打一个孔，打完就没有了。指数基金不用打孔，在「市场先生」那里随时能买。</p></li><li><h3>精力比钱还紧</h3><p>每年大约三点。多问一个问题，就多看清一分。手头太紧、欠债太多，精力会变少。</p></li></ol>${ticket()}${acts('<button class="btn" data-a="next">开始第一年</button>', 'stick')}`;
 }
 const MOOD = {
-  mania: ['市场先生满面红光，报了一个高得离谱的价钱，还问你要不要再加一点。', '老周把头像换成了红色的箭头。他说工作已经没什么意思了。'],
-  warm: ['市场先生心情很好，见谁都递烟。价钱比平时贵一些。', '老周说他借了点钱，“这种行情不借钱是傻子”。'],
-  calm: ['市场先生报了一个平平常常的价钱，打了个哈欠。', null],
-  cool: ['市场先生有点没精神，价钱给得比平时低。', '老周最近不怎么发朋友圈。'],
-  panic: ['市场先生缩在椅子里发抖，什么价都肯卖，只求你把东西拿走。', '老周的电话打不通。他太太说，他三天没睡了。'],
+  mania: ['市场先生满面红光，报了一个高得离谱的价钱，还问你要不要再加一点。', '老周把头像换成了红色的箭头。他说工作已经没什么意思了。', '狂热'], warm: ['市场先生心情很好，见谁都递烟。价钱比平时贵一些。', '老周说他借了点钱，“这种行情不借钱是傻子”。', '兴奋'], calm: ['市场先生报了一个平平常常的价钱，打了个哈欠。', null, '平静'],
+  cool: ['市场先生有点没精神，价钱给得比平时低。', '老周最近不怎么发朋友圈。', '低落'], panic: ['市场先生缩在椅子里发抖，什么价都肯卖，只求你把东西拿走。', '老周的电话打不通。他太太说，他三天没睡了。', '恐慌'],
 };
+// 晴雨表：指针就是市盈率
+function baro(r, m) { const pe = PE(r), A = v => (-180 + (Math.max(5, Math.min(30, v)) - 5) / 25 * 180) * Math.PI / 180, P = (v, R) => [(60 + R * Math.cos(A(v))).toFixed(1), (62 + R * Math.sin(A(v))).toFixed(1)]; let b = `<path d="M${P(5, 48)}A48 48 0 0 1 ${P(30, 48)}" fill="none" stroke="#20394B" stroke-width="1"/><path d="M${P(5, 43)}A43 43 0 0 1 ${P(10.5, 43)}" fill="none" stroke="#527B91" stroke-width="5"/><path d="M${P(22, 43)}A43 43 0 0 1 ${P(30, 43)}" fill="none" stroke="#B95343" stroke-width="5"/>`; for (let v = 5; v <= 30; v += 2.5) b += `<path d="M${P(v, 48)}L${P(v, v % 5 ? 45 : 41)}" stroke="#20394B" stroke-width="${v % 5 ? .7 : 1.2}"/>`; for (const v of [5, 15, 30]) { const [x, y] = P(v, 55); b += `<text x="${x}" y="${+y + 3}" text-anchor="middle">${v}</text>`; } const [nx, ny] = P(pe, 38); b += `<path d="M60 62L${nx} ${ny}" stroke="#182D3B" stroke-width="1.8" stroke-linecap="round"/><circle cx="60" cy="62" r="3.4" fill="#182D3B"/>`; return `<svg class="baro" viewBox="0 0 120 70" role="img" aria-label="晴雨表：市盈率${pe}倍，${MOOD[m][2]}">${b}</svg>`; }
+const marketBlock = m => `<div class="weather">${baro(G.s.r, m)}<div><h3>市场先生，${MOOD[m][2]}</h3><p>${MOOD[m][0]}</p><p class="note">指数<button class="term" data-a="term" data-v="市盈率">市盈率</button> <b class="num">${PE(G.s.r)}</b> 倍，等于 <b class="num">${PE(G.s.r)}</b> 年回本。平常大约 15。</p></div></div>`;
+// 出事的时候，对上当初的那一问
+const CRUX = { milktea: 'ren', bistro: 'ren', ponzi: 'fan', coin: 'ren', leaseback: 'fan', mlm: 'ren', chip: 'fan', drug: 'fan', airline: 'zhang', textile: 'he', school: 'he', ecom: 'ren', vending: 'he', textbook: 'fan', bank: 'ren', copy: 'he', noodle: 'fan', warehouse: 'fan' };
+function cause(n) {
+  for (const l of G.s.log) {
+    if (l.kind !== 'buy') continue; const d = DEALS.find(x => x.id === l.id), all = d ? d.fates.flatMap(x => x.one ? x.one : [x]) : []; if (!all.some(x => x.txt === n.t)) continue; const q = l.q || [], age = AGE0 + l.y - 1;
+    if (n.tone === 'up') return `<small>${age} 岁那年你买下它。涨跌和当时判断对不对，是两件事，结局会分开算。</small>`;
+    const k = CRUX[l.id] || 'fan', Q = QUESTIONS[k].n.replace('？', ''); return `<small>${q.includes(k) ? `${age} 岁那年你问过「${Q}」，回答是` : `${age} 岁那年你没问「${Q}」。${['答案其实一直在那里', '当时的回答会是', '要是问了，你会听到'][l.y % 3]}`}：${d.clue[k]}</small>`;
+  } return '';
+}
+// 被迫卖出的几样东西并成一句
+function tidy(news) { const sold = [], rest = []; for (const n of news) { const m = n.t.match(/^现金不够付账，「(.+)」只能低价卖掉。$/); m ? sold.push(m[1]) : rest.push(n); } if (sold.length) rest.push({ t: `现金不够付账，只能低价卖掉${sold.map(x => `「${x}」`).join('')}。`, tone: 'down' }); return rest; }
 function bill() {
   const o = U.o, b = o.bill, s = G.s; let rows = '';
   if (b) {
-    const ins = [['工资', b.salary], ['生意和房租', b.flows], ['基金分红', b.div], ['银行利息', b.bank]].filter(x => x[1] > 0.05), outs = [['过日子', b.expense], ['买资产的贷款', b.li], ['别的利息', b.own], ['还车贷', b.car || 0], ['还信用卡', b.card || 0]].filter(x => x[1] > 0.05);
-    const mx = Math.max(...[...ins, ...outs].map(x => x[1])), net = ins.reduce((a, x) => a + x[1], 0) - outs.reduce((a, x) => a + x[1], 0);
-    const R = x => `<div class="row"><span>${x[0]}</span><i style="width:${x[1] / mx * 100}%"></i><span class="num">${f(x[1])}</span></div>`;
-    rows = `<div class="bill num"><div class="in">${ins.map(R).join('')}</div><div class="outg">${outs.map(R).join('')}</div><p class="sum"><span>${net >= 0 ? '去年剩下' : '去年倒贴'}</span><span>${f(Math.abs(net))} 万</span></p></div>`;
+    const ins = [['工资', b.salary], ['生意和房租', b.flows], ['基金分红', b.div], ['银行利息', b.bank]].filter(x => x[1] > .05), outs = [['过日子', b.expense], ['买资产的利息', b.li], ['别的利息', b.own], ['还车贷', b.car || 0], ['还信用卡', b.card || 0]].filter(x => x[1] > .05), mx = Math.max(...[...ins, ...outs].map(x => x[1])), net = ins.reduce((a, x) => a + x[1], 0) - outs.reduce((a, x) => a + x[1], 0), R = (x, c, g) => `<div class="row ${c}"><span>${x[0]}</span><i style="--w:${x[1] / mx * 100}%"></i><b class="num">${g}${f1(x[1])}</b></div>`;
+    rows = `<div class="bill"><h3>去年的账<small>单位：万</small></h3>${ins.map(x => R(x, x[0] === '工资' ? 'in' : 'in own', '+')).join('')}${outs.map(x => R(x, 'outg', '−')).join('')}<div class="row sum"><span>${net >= 0 ? '剩下' : '倒贴'}</span><i></i><b class="num">${f1(net, 1)}</b></div></div>`;
   }
-  const z = s.sis, sis = s.year % 4 === 1 && s.year > 1 ? `<p>林姐还是老样子：发了工资就买指数基金，然后去跳舞。她现在有 ${f(z.cash + z.fund * s.F)} 万，你有 ${f(G.worth())} 万。</p>` : '';
-  const zh = MOOD[o.mood][1];
-  return `<div class="card"><div class="body"><h2>${s.year === 1 ? '第一年' : `${AGE0 + s.year - 1} 岁`}</h2>${rows}
-${o.news.length ? `<ul class="news">${o.news.map(n => `<li class="${n.tone}">${n.t}</li>`).join('')}</ul>` : ''}
-<div class="quote">${mister(o.mood)}<p>${MOOD[o.mood][0]}<br><span class="note">指数市盈率 ${PE(s.r)} 倍，平常是 15 倍上下</span></p></div>
-${zh || sis ? `<div class="folks">${zh ? `<p>${zh}</p>` : ''}${sis}</div>` : ''}
-${o.energy.why.length ? `<p class="note" style="margin-top:12px">今年精力 ${o.energy.e} 点。${o.energy.why.map(w => `${w[1]} ${w[0]}`).join('，')}。</p>` : ''}
-<div class="acts"><button class="btn" data-a="next">看看今年遇到什么</button></div></div></div>`;
+  const z = s.sis, sis = s.year % 4 === 1 && s.year > 1 ? `<p>林姐还是老样子：发了工资就买指数基金，然后去跳舞。她现在有 ${f(z.cash + z.fund * s.F)} 万，你有 ${f(G.worth())} 万。</p>` : '', zh = MOOD[o.mood][1];
+  const les = s.year === 1 ? lesson('pe') : o.news.some(n => n.t.includes('强行平仓')) ? lesson('call') : o.mood === 'mania' ? lesson('dear') : o.mood === 'panic' && s.fund > 0 ? lesson('panic', calmDiv(o.prevR, s.r)) : s.year >= 6 ? lesson('worth') : s.year >= 3 ? lesson('infl') : '';
+  return `<h2><span class="num">${AGE0 + s.year - 1}</span> 岁，${PLACES[s.year - 1]}</h2>${o.news.length ? `<ul class="news">${tidy(o.news).map(n => `<li class="${n.tone}">${n.t}${cause(n)}</li>`).join('')}</ul>` : ''}${rows}${marketBlock(o.mood)}${les}
+${zh || sis ? `<div class="folks">${zh ? `<p>${zh}</p>` : ''}${sis}</div>` : ''}${o.energy.why.length ? `<p class="note">今年精力 ${o.energy.e} 点。${o.energy.why.map(w => `${w[1]} ${w[0]}`).join('，')}。</p>` : ''}${acts('<button class="btn" data-a="next">看看今年遇到什么</button>', 'stick')}`;
 }
 function free() {
   const d = DREAMS.find(x => x.id === G.s.dream), c = G.dreamCost(), ok = G.s.cash >= c;
-  return `<div class="card"><div class="band" style="background:var(--red)">${icon('life')}<span>第 ${G.s.year} 年，${AGE0 + G.s.year - 1} 岁</span></div><div class="body"><h2>你走出轮子了</h2><p>今年资产带来 ${f(G.passive())} 万，你一年花 ${f(G.outgo())} 万。从现在起，上不上班由你决定。</p>
-<div class="acts"><button class="opt" data-a="stay">接着上班<small>工资照拿，雪球滚得更快</small></button><button class="opt" data-a="quit">辞掉工作<small>每年多两点精力，但不再有工资</small></button></div>
-<p class="note" style="margin-top:14px">${d.n}，现在大约要 ${f(c)} 万。${ok ? '你付得起。' : '现金还不够，可以先攒一攒。'}随时可以在账本里去做这件事。</p></div></div>`;
+  return `<div class="freed"><h2>你走出轮子了</h2><p class="lede">${AGE0 + G.s.year - 1} 岁这一年，资产带来 ${f(G.passive())} 万，你花 ${f(G.outgo())} 万。从现在起，上不上班由你决定。</p></div>${acts(`<button class="opt" data-a="stay">接着上班<small>工资照拿，雪球滚得更快</small></button><button class="opt" data-a="quit">辞掉工作<small>每年多两点精力，但不再有工资</small></button>`)}<p class="note">${d.n}，现在大约要 ${f(c)} 万。${ok ? '你付得起。' : '现金还不够，可以先攒一攒。'}随时可以在账本里去做这件事。</p>`;
 }
-const claimTxt = (t, c) => t.flex && !t.claim ? '<div><dt>他说一年派多少</dt><dd>不派息，只说会涨</dd></div>' : t.flex ? `<div><dt>每投 10 万，他说一年派</dt><dd class="num">${c.asked.zhang ? `<s>${f(t.claim * 10)} 万</s>${f(t.real * 10)} 万` : `${f(t.claim * 10)} 万`}</dd></div>`
-  : `<div><dt>要价</dt><dd class="num">${f(t.price)} 万</dd></div><div><dt>${c.asked.zhang ? '一年真能落袋' : '他说一年收'}</dt><dd class="num">${c.asked.zhang ? `<s>${f(t.cflow)} 万</s>${f(t.flow)} 万` : `${f(t.cflow)} 万`}</dd></div><div><dt>合每年</dt><dd class="num">${c.asked.zhang ? `<s>${pct(t.claim)}</s>${pct(t.real)}` : pct(t.claim)}</dd></div>`;
+const facts = (t, c) => { const z = c.asked.zhang, D = (a, b, o) => `<div><dt>${a}</dt><dd class="num">${o ? `<s>${o}</s>` : ''}${b}</dd></div>`; const X = D('同样 10 万放指数，一年派', `${(.4 / G.s.r).toFixed(1)} 万`); return t.flex ? (t.claim ? D('每投 10 万，一年派', `${((z ? t.real : t.claim) * 10).toFixed(1)} 万`, z ? (t.claim * 10).toFixed(1) + ' 万' : '') : D('一年派多少', '不派，只说会涨')) + X : D('要价', `${f(t.price)} 万`) + D(z ? '一年真能落袋' : '他说一年收', `${f(z ? t.flow : t.cflow)} 万`, z ? f(t.cflow) + ' 万' : '') + D('几年回本', (x => x > 60 ? '遥遥无期' : `${x < 10 ? f(x) : Math.round(x)} 年`)(1 / Math.max(.0001, z ? t.real : t.claim)), z ? `${f(1 / t.claim)} 年` : ''); };
 function answer(c, k, t) {
-  const d = t.d; if (k !== 'gu') { let em = ''; if (k === 'zhang') em = t.flex ? `每投 10 万，一年真能到手 ${f(t.real * 10)} 万。` : `${c.scale > 1 ? '合计' : ''}一年落袋 ${f(t.flow)} 万，是要价的 ${pct(t.real)}。`; return d.clue[k] + (em ? `<em class="num">${em}</em>` : ''); }
-  const r = G.range(c); if (!r) return '你算了三遍，得出三个相差十倍的数。<em>算不出来，本身就是答案。</em>';
-  const say = r[0] > 1 ? '最保守的算法也高过要价，有安全边际。' : r[1] < 1 ? '最乐观的算法也不值这个价。' : '要价落在你估的范围里，没有多少余地。';
-  return (t.flex ? `市价 100 块的东西，你估它值 ${Math.round(r[0] * 100)} 到 ${Math.round(r[1] * 100)} 块。` : `你估它值 ${f(r[0] * t.price)} 到 ${f(r[1] * t.price)} 万，对方要 ${f(t.price)} 万。`) + `<em>${say}</em>${t.inC ? '' : '<span class="note">你不在这一行，只能估个大概。</span>'}`;
+  const d = t.d; if (k !== 'gu') { let v = ''; if (k === 'zhang') { v = t.flex ? (t.claim ? falls(t.claim * 10, t.real * 10) : '') : falls(t.cflow, t.flow) + payback(t.price, t.flow); } return `<p>${gloss(d.clue[k])}</p>${v}${k === 'zhang' && !t.flex ? lesson('pocket') || lesson('payback') : k === 'zhang' ? lesson('pocket') : ''}`; }
+  const r = G.range(c); if (!r) return `<p>你算了三遍，得出三个相差十倍的数。算不出来，本身就是答案。</p>${lesson('odds')}`; const say = r[0] > 1 ? '最保守的算法也高过要价，有安全边际。' : r[1] < 1 ? '最乐观的算法也不值这个价。' : '要价落在你估的范围里，没有多少余地。';
+  return `<p>${t.flex ? '把市价当成 100，' : ''}${say}${t.inC ? '' : '你不在这一行，范围只能估得很宽。'}</p>${t.flex ? ruler(r[0] * 100, r[1] * 100, 100, '') : ruler(r[0] * t.price, r[1] * t.price, t.price, '万')}${lesson('value')}`;
 }
 function card() {
   const c = G.queue[U.i], s = G.s;
-  if (c.type === 'life') {
-    const L = G.lifeCard(c), txt = typeof L.text === 'function' ? L.text(s) : L.text;
-    return `<div class="card"><div class="band life">${icon('life')}<span>生活</span></div><div class="body"><h2>${L.n}</h2><p class="pitch">${txt}</p><div class="acts">${G.lifeOpts(c).map(o => `<button class="opt" data-a="choose" data-v="${o.i}" ${o.off ? 'disabled' : ''}>${o.t}${o.off ? '<small>现金不够</small>' : ''}</button>`).join('')}</div></div></div>`;
-  }
-  const t = G.terms(c), d = t.d;
-  return `<div class="card"><div class="band">${icon(d.s)}<span>${d.s}</span><span class="r">${t.inC ? '你懂这一行' : '在你的能力圈外面'}</span></div><div class="body"><h2>${d.n}${c.scale > 1 ? `，${c.scale} ${d.unit}` : ''}</h2><p class="pitch">${d.pitch}</p>
-${d.rush && !U.rushed ? '<div class="rush" id="rush">限时！马上截止！<i></i></div>' : d.rush ? '<div class="rush">时间到了。对方又发来消息：“名额帮你留到明天。”</div>' : ''}
-<dl class="facts">${claimTxt(t, c)}${t.flex ? '<p class="flexnote">股票和理财可以自己决定投多少。</p>' : c.scale > 1 ? `<p class="flexnote">上面是 ${c.scale} ${d.unit}合计。下面的回答，说的是每一${d.unit}。</p>` : ''}</dl>
-${t.inC ? `<div class="know"><b>行内人看得见的：</b>${d.insight}</div>` : ''}
-<div class="asks"><h3>问清楚再说 ${pips()}</h3>${Object.entries(QUESTIONS).map(([k, q]) => c.asked[k] ? `<div class="ans ${U.last === k ? 'new' : ''}"><b>${q.n}</b>${answer(c, k, t)}</div>` : `<button class="ask" data-a="ask" data-v="${k}" ${s.energy < 1 ? 'disabled' : ''}>${q.n}<span>花 1 点精力</span></button>`).join('')}</div>
-<div class="acts two"><button class="btn yel" data-a="buy">买，打一个孔</button><button class="btn alt" data-a="pass">不买</button><button class="btn alt" data-a="hard">太难了</button></div><p class="note" style="margin-top:9px">「太难了」会记进清单，以后学这一行更省力。</p></div></div>`;
+  if (c.type === 'life') { const L = G.lifeCard(c), txt = typeof L.text === 'function' ? L.text(s) : L.text; return `<article><header class="head">${plate(c.id)}<div><p class="kind">生活</p><h2>${L.n}</h2></div></header><p class="lede">${txt}</p>${acts(G.lifeOpts(c).map(o => `<button class="opt" data-a="choose" data-v="${o.i}" ${o.off ? 'disabled' : ''}>${o.t}${o.off ? '<small>现金不够</small>' : ''}</button>`).join(''))}</article>`; }
+  const t = G.terms(c), d = t.d, n = Object.keys(c.asked).length;
+  return `<article><header class="head">${plate(d.id)}<div><p class="kind">${d.s}<span>${t.inC ? '你懂这一行' : '在你的能力圈外面'}</span></p><h2>${d.n}${c.scale > 1 ? `，${c.scale} ${d.unit}` : ''}</h2></div></header><p class="lede">${gloss(d.pitch)}</p>
+${d.rush ? (U.rushed ? '<p class="rush">时间到了。对方又发来消息：“名额帮你留到明天。”</p>' : '<p class="rush" id="rush">限时！马上截止！<i></i></p>') : ''}<dl class="facts">${facts(t, c)}</dl>${t.flex ? '' : c.scale > 1 ? `<p class="note">上面是 ${c.scale} ${d.unit}合计。下面的回答，说的是每一${d.unit}。</p>` : ''}
+${t.inC ? `<p class="know"><b>行内人看得见的</b>${gloss(d.insight)}</p>` : lesson('circle')}
+<section class="asks"><h3>问清楚再说 ${pips()}</h3>${Object.entries(QUESTIONS).map(([k, q]) => c.asked[k] ? `<div class="ans ${U.last === k ? 'new' : ''}"><h4>${q.n}</h4>${answer(c, k, t)}</div>` : `<button class="ask" data-a="ask" data-v="${k}" ${s.energy < 1 ? 'disabled' : ''}><b>${q.n}</b><small>${ASK[k]}</small></button>`).join('')}${s.energy < 1 && n < 5 ? '<p class="note">今年的精力用完了，剩下的得靠判断。</p>' : ''}</section>
+${acts('<button class="btn" data-a="buy">买，打一个孔</button><button class="btn alt" data-a="pass">不买</button><button class="btn alt" data-a="hard">太难了</button>', 'stick three')}</article>`;
 }
+const ASK = { zhang: '扣掉该扣的，还剩多少', he: '生意会不会被人抢走', ren: '他靠什么拿钱', fan: '最坏的情况长什么样', gu: '画一把尺子量一量' };
+function yardstick(c, t) { // 放过之后，把底牌翻开；指数是及格线
+  const d = t.d; if (d.cls === 'hard') { const o = d.fates.find(x => x.one)?.one; return o ? `<h3>翻开底牌：这是一次抽签</h3>${odds(o)}${lesson('odds')}` : ''; }
+  if (d.cls === 'toxic') return `<h3>翻开底牌：这是个坑</h3><p>它真正的价值，大约只有要价的 ${pct(t.ratio)}。你少付了一笔学费。</p>`; const tot = t.real + d.g / 100, prem = Math.abs(1 / t.ratio - 1), yrs = prem / Math.max(.02, tot), T = Math.round(tot * 100), hd = T >= 11 ? '比指数好不少' : T >= 9 ? '比指数好一点' : T >= 7 ? '和指数差不多，却要多用一个孔' : T >= 0 ? '还不如什么都不用管的指数' : '放着不动，它自己会变小';
+  return `<h3>翻开底牌：${hd}</h3>${yearly(t.real, d.g / 100)}<p>${tot < .06 && t.ratio >= .9 ? '开价看着不贵。可是一样东西如果自己不长，甚至在变小，便宜就只能占一次。' : t.ratio < .9 ? `可是这次开价比它的价值高出 ${Math.round(prem * 100)}%。${tot > .02 ? `就算买了，头 ${Math.max(1, Math.round(yrs))} 年也只是在填这个坑。` : ''}东西和价钱，要分开看。` : t.ratio >= 1.12 ? `而且这次开价比它的价值还低 ${Math.round((1 - 1 / t.ratio) * 100)}%，一进门就有余地。` : '开价和它的价值差不多，没占便宜，也没吃亏。'}</p>`; }
 function out() {
-  const r = U.r, last = U.i >= G.queue.length - 1, next = `<div class="acts"><button class="btn" data-a="next">${last ? '收拾一下今年' : '接着往下走'}</button></div>`;
-  if (r.type === 'life') { const L = G.lifeCard({ id: r.id }); return `<div class="card"><div class="band life">${icon('life')}<span>${L.n}</span></div><div class="body"><p class="picked">${L.opts[r.i].t}</p><p class="out">${r.txt}</p>${r.news?.length ? `<ul class="news">${r.news.map(n => `<li>${n.t}</li>`).join('')}</ul>` : ''}${lens(L.lens)}${gotModels(L.models)}${next}</div></div>`; }
-  const d = DEALS.find(x => x.id === r.id);
-  return `${r.type === 'buy' ? `<div style="margin-bottom:12px">${ticket(U.fresh)}</div>` : ''}<div class="card"><div class="band">${icon(d.s)}<span>${d.n}</span></div><div class="body"><p class="out">${r.txt}</p>${lens(d.lens)}${gotModels(d.models)}${next}</div></div>`;
+  const r = U.r, last = U.i >= G.queue.length - 1, next = acts(`<button class="btn" data-a="next">${!last ? '接着往下走' : nothing() ? '过年，长一岁' : '收拾一下今年'}</button>`, 'stick');
+  if (r.type === 'life') { const L = G.lifeCard({ id: r.id }); return `<header class="head sm">${plate(r.id)}<div><p class="kind">生活</p><h2>${L.n}</h2><p class="picked">${L.opts[r.i].t}</p></div></header><p class="lede">${r.txt}</p>${r.news?.length ? `<ul class="news">${r.news.map(n => `<li class="down">${n.t}</li>`).join('')}</ul>` : ''}${lens(L.lens)}${got(L.models)}${next}`; }
+  const d = DEALS.find(x => x.id === r.id), c = G.queue[U.i], t = c && c.type === 'deal' ? G.terms(c) : null;
+  return `${r.type === 'buy' ? ticket(U.fresh) : ''}<header class="head sm">${plate(r.id)}<div><p class="kind">${r.type === 'buy' ? '买下了' : r.hard ? '太难了' : '没有买'}</p><h2>${d.n}</h2></div></header><p class="lede">${r.txt}</p>${r.type === 'pass' && t ? `<div class="reveal">${yardstick(c, t)}</div>` : ''}${r.type === 'pass' && d.g >= 5 ? lesson('growth') : r.type === 'buy' ? lesson('punch') : ''}${lens(d.lens)}${got(d.models)}${next}`;
 }
 function end() {
-  const s = G.s, left = SECTORS.filter(x => !s.circle.includes(x)), idle = s.cash - s.expense * 0.5, side = s.base.salary * 0.045 * 1.03 ** s.year;
-  return `<div class="card"><div class="body"><h2>过年之前</h2>${s.energy > 0 ? `<p>还剩一点精力，可以用掉，也可以歇着。 ${pips()}</p>` : `<p>今年的精力用完了。</p>`}
-<div class="acts">${s.energy > 0 && !s.quit ? `<button class="opt" data-a="side">接点私活<small>花 1 点精力，多挣 ${f(side)} 万</small></button>` : ''}
-${left.map(x => ({ x, c: G.studyCost(x) })).filter(o => o.c <= s.energy).sort((a, b) => a.c - b.c).slice(0, U.more ? 8 : 3).map(o => `<button class="opt" data-a="study" data-v="${o.x}">学懂「${o.x}」这一行<small>花 ${o.c} 点精力，以后遇到能多看见一条线索${o.c < 3 ? '。你在“太难了”里记过它，省力了' : ''}</small></button>`).join('')}
-${idle > 2 ? `<button class="opt" data-a="market">手上闲着 ${f(idle)} 万，去见市场先生<small>已经替你留出半年开销</small></button>` : ''}</div>
-<div class="acts"><button class="btn" data-a="next">${s.year >= YEARS ? '走到坡底' : '过年，长一岁'}</button>${s.dreamYear ? '<button class="btn alt" data-a="stop">就到这里，看看这一路</button>' : ''}</div></div></div>`;
+  const s = G.s, left = SECTORS.filter(x => !s.circle.includes(x)), idle = s.cash - s.expense * .5, side = s.base.salary * .045 * 1.03 ** s.year;
+  return `<h2>过年之前</h2>${s.energy > 0 ? `<p class="lede">还剩一点精力，可以用掉，也可以歇着。${pips()}</p>` : '<p class="lede">今年的精力用完了。</p>'}${acts(`${idle > 2 ? `<button class="opt" data-a="market">手上闲着 ${f(idle)} 万，去见市场先生<small>已经替你留出半年开销</small></button>` : ''}${left.map(x => ({ x, c: G.studyCost(x) })).filter(o => o.c <= s.energy).sort((a, b) => a.c - b.c).slice(0, 3).map(o => `<button class="opt" data-a="study" data-v="${o.x}">学懂「${o.x}」这一行<small>花 ${o.c} 点精力，以后能多看见一条线索，估价也更准${o.c < 3 ? '。你在“太难了”里记过它，省力了' : ''}</small></button>`).join('')}${s.energy > 0 && !s.quit ? `<button class="opt" data-a="side">接点私活<small>花 1 点精力，多挣 ${f(side)} 万</small></button>` : ''}`)}${acts(`<button class="btn" data-a="next">${s.year >= YEARS ? '走到坡底，回头看' : '过年，长一岁'}</button>${s.dreamYear ? '<button class="txt" data-a="stop">就到这里，看看这一路</button>' : ''}`, 'stick')}`;
 }
-
+let lock = 0;
 function advance() {
-  const p = U.phase; snd('year');
-  if (p === 'intro' || p === 'end') { const o = G.nextYear(); if (o.over) return finish(); U = { phase: 'bill', i: 0, o, moved: 1 }; if (o.news.some(n => n.tone === 'down')) snd('bad'); }
-  else if (p === 'bill') { U.phase = U.o.freed ? 'free' : G.queue.length ? 'card' : 'end'; if (U.o.freed) { snd('free'); G.learn('rat'); } }
-  else if (p === 'free') U.phase = G.queue.length ? 'card' : 'end';
-  else if (p === 'out') { U.i++; U.r = null; U.fresh = 0; U.last = null; U.rushed = 0; U.phase = U.i < G.queue.length ? 'card' : 'end'; }
-  render(); if (U.phase === 'card') armRush();
+  const now = performance.now(); if (now - lock < 180) return; lock = now; St.finishTweens(); const p = U.phase;
+  if (p === 'intro' || p === 'end') { snd('year'); const st = U.stage, o = G.nextYear(); if (o.over) return finish(); U = { phase: 'bill', i: 0, o, stage: st }; resetTerms(); if (o.news.some(n => n.tone === 'down')) snd('bad'); }
+  else if (p === 'bill') { U.phase = U.o.freed ? 'free' : G.queue.length ? 'card' : 'end'; if (U.o.freed) { snd('free'); G.learn('rat'); } } else if (p === 'free') U.phase = G.queue.length ? 'card' : 'end';
+  else if (p === 'out') { U.i++; U.r = null; U.fresh = 0; U.last = null; U.rushed = 0; fresh = []; U.phase = U.i < G.queue.length ? 'card' : 'end'; if (U.phase === 'end' && nothing()) { U.les = null; return advance2(); } } U.les = null; render(); if (U.phase === 'card') armRush();
 }
-function armRush() { const el = $('#rush'); if (!el) return; const id = U.i, y = G.s.year; setTimeout(() => { if (U && U.phase === 'card' && U.i === id && G.s.year === y && $('#rush')) { U.rushed = 1; $('#rush').textContent = '时间到了。对方又发来消息：“名额帮你留到明天。”'; $('#rush').id = ''; } }, 20000); }
+// 没有精力、也没有闲钱的年份，不多停一屏
+const nothing = () => { const s = G.s; return s.year < YEARS && !s.dreamYear && s.energy < 1 && s.cash - s.expense * .5 <= 2; };
+function advance2() { U.phase = 'end'; lock = 0; advance(); }
+function armRush() { const el = $('#rush'); if (!el) return; const id = U.i, y = G.s.year; setTimeout(() => { const e = $('#rush'); if (U && U.phase === 'card' && U.i === id && G.s.year === y && e) { U.rushed = 1; e.textContent = '时间到了。对方又发来消息：“名额帮你留到明天。”'; e.id = ''; } }, 20000); }
 
 // —— 抽屉 ——
-function sheet(title, html) { dlg.innerHTML = `<div class="dh"><h2 id="dlgt">${title}</h2><button data-a="close">关上</button></div><div class="db">${html}</div>`; if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; }
+function sheet(title, html, cls = '') { dlg.className = cls; dlg.innerHTML = `<div class="dh"><h2 id="dlgt">${title}</h2><button data-a="close">关上</button></div><div class="db">${html}</div>`; if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; }
 function buySheet() {
-  const c = G.queue[U.i], t = G.terms(c), s = G.s, need = s.expense, mon = x => Math.max(0, Math.floor(x / need * 12));
-  const leftTxt = x => `买完剩 ${f(x)} 万现金，够花 ${mon(x)} 个月`; let h = '';
+  const c = G.queue[U.i], t = G.terms(c), s = G.s, left = x => `买完剩 ${f(x)} 万现金，够花 ${monthsOf(x, s.expense)} 个月`; let h = '', v = ''; saidNow = false; U.les = null;
   if (s.punches >= PUNCHES) h = '<p>票上的孔已经打完了。</p>';
-  else if (t.flex) h = [[0.25, '试一点'], [0.5, '放一半'], [0.9, '下重注']].map(([x, n]) => `<button class="opt" data-a="dobuy" data-v="${x}" style="margin-top:9px" ${s.cash < 1 ? 'disabled' : ''}>${n}：${f(s.cash * x)} 万<small>${leftTxt(s.cash * (1 - x))}</small></button>`).join('');
-  else {
-    const row = (n, pay, loan, extra) => { const gap = pay - s.cash, can = gap <= 0.001, fund = !can && G.fundValue() - s.marginLoan >= gap; return `<button class="opt" data-a="dobuy" data-v="${loan ? 'loan' : 'cash'}" data-gap="${fund ? gap : 0}" style="margin-top:9px" ${can || fund ? '' : 'disabled'}>${n}：现在付 ${f(pay)} 万<small>${can ? leftTxt(s.cash - pay) : fund ? `现金差 ${f(gap)} 万，先卖基金凑齐。${leftTxt(0)}` : `还差 ${f(gap)} 万`}${extra}</small></button>`; };
-    h = (t.loan ? row('贷款', t.down, 1, `。借 ${f(t.loan)} 万，每年利息 ${f(t.loan * t.d.rate)} 万`) : '') + row('全款', t.price, 0, '');
-  }
-  sheet(`买「${t.d.n}」`, `${ticket()}<div style="margin-top:14px">${h}</div>${Object.keys(c.asked).length ? '' : '<p class="note" style="margin-top:14px">你还一个问题都没问。</p>'}`);
+  else if (t.flex) h = [[.25, '试一点'], [.5, '放一半'], [.9, '下重注']].map(([x, n]) => `<button class="opt" data-a="dobuy" data-v="${x}" ${s.cash < 1 ? 'disabled' : ''}><b>${n}，${f(s.cash * x)} 万</b><small>${left(s.cash * (1 - x))}</small></button>`).join('');
+  else { const row = (n, pay, loan, extra) => { const gap = pay - s.cash, can = gap <= .001, fund = !can && G.fundValue() - s.marginLoan >= gap; return `<button class="opt" data-a="dobuy" data-v="${loan ? 'loan' : 'cash'}" data-gap="${fund ? gap : 0}" ${can || fund ? '' : 'disabled'}><b>${n}，现在付 ${f(pay)} 万</b><small>${can ? left(s.cash - pay) : fund ? `现金差 ${f(gap)} 万，先卖基金凑齐。${left(0)}` : `还差 ${f(gap)} 万`}${extra}</small></button>`; }; h = (t.loan ? row('贷款', t.down, 1, `。借 ${f(t.loan)} 万，每年利息 ${f(t.loan * t.d.rate)} 万${c.asked.zhang ? (n => `。扣掉利息，一年净落 ${f(n)} 万，是你自己本钱的 ${pct(n / t.down)}`)(t.flow - t.loan * t.d.rate) : '。先问清落袋多少，才知道够不够付利息'}`) : '') + row('全款', t.price, 0, ''); if (t.loan) v = lesson('loan') + lever(t.price, t.down); }
+  sheet(`买「${t.d.n}」`, `${ticket()}<div class="acts">${h}</div>${v || lesson('cushion')}${Object.keys(c.asked).length ? '' : '<p class="note">你还一个问题都没问。</p>'}`);
 }
-function ledgerHTML(side) {
-  const s = G.s, o = G.outgo(), ip = G.interestParts(); const L = (a, b, c = '') => `<div class="lr num ${c}"><span>${a}</span><span class="n">${b}</span></div>`;
-  const holds = s.holds.map(h => { const q = G.quote(h), net = h.flow - h.loan * h.rate; return `<div class="hold num"><b>${h.n}</b><p>第 ${h.bought} 年花 ${f(h.cost)} 万买的，每年进账 ${f(net)} 万${h.loan ? `（已扣利息），贷款 ${f(h.loan)} 万` : ''}。现在有人出 ${f(q)} 万。</p><div class="mini"><button data-a="sell" data-v="${h.hid}">卖掉，到手 ${f(q - h.loan)} 万</button>${h.loan > 0.1 && s.cash > 1 ? `<button data-a="payloan" data-v="${h.hid}">还贷款</button>` : ''}</div></div>`; }).join('');
-  const d = DREAMS.find(x => x.id === s.dream), c = G.dreamCost(), debts = s.debt + (s.card || 0) + s.marginLoan;
-  return `<h3>一年里进来的</h3>${s.quit ? '' : L('工资', f(s.salary))}${L('资产带来的', f(G.passive()))}<h3>一年里出去的</h3>${L('过日子', f(s.expense))}${ip.own > 0.05 ? L('还在付的利息', f(ip.own)) : ''}
-<h3>往口袋里放钱的</h3>${holds || (s.fund > 0.01 ? '' : '<p class="note">还没有。买下第一份资产，这里就会有东西。</p>')}${s.fund > 0.01 ? `<div class="hold num"><b>指数基金</b><p>每年分红 ${f(s.fund * s.F * 0.04)} 万。市场先生今天出 ${f(G.fundValue())} 万。</p></div>` : ''}
-<h3>从口袋里掏钱的</h3>${s.home ? L('自己住的房子，还欠', f(s.home.loan) + ' 万') : ''}${s.debt > 0.05 ? L('车贷', f(s.debt) + ' 万') : ''}${s.card > 0.05 ? L('信用卡，年息 15%', f(s.card) + ' 万') : ''}${s.marginLoan > 0.05 ? L('券商借款，年息 8%', f(s.marginLoan) + ' 万') : ''}${!s.home && debts < 0.05 ? '<p class="note">没有坏债。很好。</p>' : ''}${debts > 0.05 && s.cash > 1 ? '<div class="mini"><button data-a="paydebt">用现金还债</button></div>' : ''}
-${L('净资产', f(G.worth()) + ' 万', 't')}<p class="note">按东西真实值多少算，不按市场先生今天的脸色算。</p>
-<h3>票</h3>${ticket()}<h3>看得懂的行业</h3><p>${s.circle.join('、')}</p>${s.hard.length ? `<p class="note">太难了：${s.hard.map(h => h.n).join('、')}</p>` : ''}
-<h3>想做的事</h3><p>${d.n}${s.dreamYear ? `。第 ${s.dreamYear} 年，你做到了。` : `，约 ${f(c)} 万`}</p>${s.dreamYear ? '' : `<div class="mini"><button data-a="dodream" ${s.freeYear && s.cash >= c ? '' : 'disabled'}>${!s.freeYear ? '走出轮子以后再说' : s.cash >= c ? '现在就去做' : '现金还不够'}</button></div>`}
-${s.freeYear && !s.quit ? '<div class="mini"><button data-a="quit2">辞掉工作</button></div>' : ''}`;
+function ledger() {
+  const s = G.s, ip = G.interestParts(), L = (a, b, c = '') => `<div class="lr ${c}"><span>${a}</span><b class="num">${b}</b></div>`, asset = s.holds.reduce((a, h) => a + h.value, 0) + s.fund * s.F + s.cash + (s.home ? s.home.v : 0), debt = asset - G.worth();
+  const holds = s.holds.map(h => { const q = G.quote(h), net = h.flow - h.loan * h.rate; return `<div class="hold">${plate(h.id, 'xs')}<div><h4>${h.n}</h4><p>第 ${h.bought} 年花 ${f(h.cost)} 万买的，每年进账 ${f(net)} 万${h.loan ? `（已扣利息），贷款 ${f(h.loan)} 万` : ''}。现在有人出 ${f(q)} 万。</p><div class="mini"><button data-a="sell" data-v="${h.hid}">卖掉，到手 ${f(q - h.loan)} 万</button>${h.loan > .1 && s.cash > 1 ? `<button data-a="payloan" data-v="${h.hid}">还贷款</button>` : ''}</div></div></div>`; }).join('');
+  const d = DREAMS.find(x => x.id === s.dream), c = G.dreamCost(), bad = s.debt + (s.card || 0) + s.marginLoan;
+  sheet('账本', `<div class="two"><section><h3>一年的进出<small>万</small></h3>${s.quit ? '' : L('工资', f1(s.salary, 1))}${L('资产带来的', f1(G.passive(), 1))}${L('过日子', f1(-s.expense))}${ip.own > .05 ? L('还在付的利息', f1(-ip.own)) : ''}${L('一年下来', f1((s.quit ? 0 : s.salary) + G.passive() - s.expense - ip.own, 1), 't')}</section><section><h3>有的和欠的<small>万</small></h3>${L('总资产', f1(asset))}${L('欠的钱', f1(-debt))}${L('净资产', f1(G.worth()), 't')}<p class="note">按东西真实值多少算，不按市场先生今天的脸色算。</p></section></div>
+<h3>往口袋里放钱的</h3>${holds || (s.fund > .01 ? '' : '<p class="note">还没有。买下第一份资产，它就会出现在这里，每年往上面那本账里添一笔。</p>')}${s.fund > .01 ? `<div class="hold fund"><span class="mdl">${modelPlate('index', '#527B91')}</span><div><h4>指数基金</h4><p>每年分红 ${f(s.fund * s.F * .04)} 万。市场先生今天出 ${f(G.fundValue())} 万。</p><div class="mini"><button data-a="market">去见市场先生</button></div></div></div>` : ''}
+<h3>从口袋里掏钱的</h3>${s.home ? L('自己住的房子，还欠', f1(s.home.loan)) : ''}${s.debt > .05 ? L('车贷', f1(s.debt)) : ''}${s.card > .05 ? L('信用卡，年息 15%', f1(s.card)) : ''}${s.marginLoan > .05 ? L('券商借款，年息 8%', f1(s.marginLoan)) : ''}${!s.home && bad < .05 ? '<p class="note">没有坏债。</p>' : ''}${bad > .05 && s.cash > 1 ? '<div class="mini"><button data-a="paydebt">用现金还债</button></div>' : ''}
+<h3>票</h3>${ticket()}<h3>看得懂的行业</h3><p>${s.circle.join('、')}</p>${s.hard.length ? `<p class="note">放进“太难了”的：${s.hard.map(h => h.n).join('、')}</p>` : ''}<h3>想做的事</h3><p>${d.n}${s.dreamYear ? `。第 ${s.dreamYear} 年，你做到了。` : `，约 ${f(c)} 万`}</p><div class="mini">${s.dreamYear ? '' : `<button data-a="dodream" ${s.freeYear && s.cash >= c ? '' : 'disabled'}>${!s.freeYear ? '走出轮子以后再说' : s.cash >= c ? '现在就去做' : '现金还不够'}</button>`}${s.freeYear && !s.quit ? '<button data-a="quit2">辞掉工作</button>' : ''}</div>`);
 }
-const ledger = () => sheet('账本', `<div class="led">${ledgerHTML()}</div>`);
-function spark() {
-  const h = G.s.hist, w = 340, ht = 120, x = i => 28 + i * (w - 40) / 19, y = v => ht - 18 - (v - 6) / 24 * (ht - 34);
-  return `<svg class="chart" viewBox="0 0 ${w} ${ht}" role="img" aria-label="历年市盈率：${h.map(p => PE(p.r)).join('、')}"><path d="M28 ${y(15)}H${w - 12}" stroke="#B9CBD8" stroke-width="1"/><text x="0" y="${y(15) + 5}">15</text><path d="${h.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(PE(p.r)).toFixed(1)).join('')}" fill="none" stroke="#12263A" stroke-width="2" stroke-linejoin="round"/><circle cx="${x(h.length - 1)}" cy="${y(PE(h.at(-1).r))}" r="5" fill="#12263A"/><text class="lab" text-anchor="${h.length > 16 ? 'end' : 'start'}" x="${x(h.length - 1) + (h.length > 16 ? -9 : 9)}" y="${y(PE(h.at(-1).r)) - 6}">${PE(h.at(-1).r)} 倍</text><text x="28" y="${ht - 1}">第 1 年</text><text x="${w - 12}" y="${ht - 1}" text-anchor="end">第 20 年</text></svg>`;
-}
+function peChart() { const h = G.s.hist, w = 340, ht = 132, x = i => 24 + i * (w - 34) / 19, y = v => ht - 22 - (v - 0) / 30 * (ht - 34), l = h.at(-1), n = h.length, e = n > 15; return `<svg class="chart" viewBox="0 0 ${w} ${ht}" role="img" aria-label="历年市盈率：${h.map(p => PE(p.r)).join('、')}">${[0, 15, 30].map(v => `<path d="M24 ${y(v)}H${w - 10}" stroke="${v === 15 ? '#8FAEBD' : '#C8DDE6'}" stroke-width="${v === 15 ? 1 : .8}"/><text x="18" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join('')}<path d="${h.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(PE(p.r)).toFixed(1)).join('')}" fill="none" stroke="#20394B" stroke-width="1.8" stroke-linejoin="round"/><circle cx="${x(n - 1)}" cy="${y(PE(l.r))}" r="3.6" fill="#B95343"/><text class="lab" text-anchor="${e ? 'end' : 'start'}" x="${x(n - 1) + (e ? -8 : 8)}" y="${y(PE(l.r)) - 7}">${PE(l.r)} 倍</text><text x="24" y="${ht - 4}">30 岁</text><text x="${w - 10}" y="${ht - 4}" text-anchor="end">49 岁</text></svg>`; }
 function market() {
-  const s = G.s; if (!s.year) return sheet('市场先生', '<p>他还没来上班。先开始第一年吧。</p>');
-  const v = G.fundValue(), chips = (max, a) => [[0.25, '四分之一'], [0.5, '一半'], [1, '全部']].map(([k, n]) => `<button data-a="${a}" data-v="${max * k}" ${max < 0.1 ? 'disabled' : ''}>${n}，${f(max * k)} 万</button>`).join(''), idle = Math.max(0, s.cash - s.expense * 0.5);
-  sheet('市场先生', `<div class="quote" style="margin-top:0">${mister(s.mood)}<p>${MOOD[s.mood][0]}</p></div><h3>指数市盈率</h3>${spark()}<p class="note">你为每一块钱的年利润付多少钱。越低越便宜，平常在 15 倍上下。</p>
-<h3>指数基金</h3><p class="num">你有 ${f(v)} 万。它把几百家公司各买一点，每年分红，不用打孔。</p><p class="num" style="margin-top:12px">买进。留出半年开销后，能动用 ${f(idle)} 万</p><div class="mini num">${chips(idle, 'fbuy')}</div><p style="margin-top:14px">卖出</p><div class="mini num">${chips(v, 'fsell')}</div>`);
+  const s = G.s; if (!s.year) return sheet('市场先生', '<p>他还没来上班。先开始第一年吧。</p>'); saidNow = false; const v = G.fundValue(), pe = PE(s.r), idle = Math.max(0, s.cash - s.expense * .5), chips = (max, a) => [[.25, '四分之一'], [.5, '一半'], [1, '全部']].map(([k, n]) => `<button data-a="${a}" data-v="${max * k}" ${max < .1 ? 'disabled' : ''}>${n}<b class="num">${f(max * k)} 万</b></button>`).join('');
+  sheet('市场先生', `${marketBlock(s.mood)}${peChart()}<p class="note">${pe >= 22 ? `现在买，要等大约 ${pe} 年才回本。贵不等于明天就跌，只是给你留的余地少了。` : pe <= 11 ? `现在买，大约 ${pe} 年就能回本。这种价钱不常见，也从来不会让人觉得舒服。` : `现在买，大约 ${pe} 年回本，和平常差不多。`}</p>
+<h3>指数基金</h3><p>你有 <b class="num">${f(v)}</b> 万。它把几百家公司各买一点，每年分红，不用打孔。</p><h4>买进</h4><p class="note">留出半年开销后，能动用 ${f(idle)} 万</p><div class="mini chips">${idle < .1 ? '<p class="note">眼下没有闲钱。</p>' : chips(idle, 'fbuy')}</div>${v > .1 ? `<h4>卖出</h4><div class="mini chips">${chips(v, 'fsell')}</div>` : ''}`);
 }
-function codexSheet(focus) {
-  const names = { k: '清崎：钱往哪里流', b: '巴菲特和他的老师格雷厄姆：东西值多少', m: '芒格：人为什么犯错' }, all = new Set([...codex, ...(G ? G.s.models : [])]);
-  if (focus) { const m = MODELS[focus]; return sheet(m.n, `<p class="out">${m.d}</p><p class="note" style="margin-top:12px">${m.src}</p><div class="mini"><button data-a="codex">打开整本模型册</button></div>`); }
-  sheet('模型册', `<p class="note">玩的时候遇到一个，就收进来一个。现在有 ${all.size} 个，一共 ${Object.keys(MODELS).length} 个。</p>${Object.entries(names).map(([g, n]) => `<h3>${n}</h3>${Object.entries(MODELS).filter(([, m]) => m.g === g).map(([k, m]) => all.has(k) ? `<div class="mod"><b>${m.n}</b>${m.d}<small>${m.src}</small></div>` : `<div class="mod off"><b>${m.n}</b></div>`).join('')}`).join('')}`);
+// —— 图鉴 ——
+function codexSheet(focus, from) {
+  const all = new Set([...codex, ...(G ? G.s.models : [])]);
+  if (focus) { const m = MODELS[focus], g = GROUPS[m.g], [why, fx, eg] = EXTRA[focus], i = IDS.indexOf(focus), nb = d => { for (let k = 1; k <= IDS.length; k++) { const j = IDS[(i + d * k + IDS.length * 2) % IDS.length]; if (all.has(j)) return j; } return focus; }, where = [...DEALS, ...LIFE].filter(x => x.models.includes(focus)).map(x => x.n); return sheet(`图鉴 <span class="num">${no(focus)}</span>`, `<div class="page" style="--g:${g[2]}"><div class="big">${modelPlate(focus, g[2])}</div><div><p class="kind">${g[0]}<span>${TIERN[TIER[focus]]}</span></p><h3>${m.n}</h3><p class="lede">${m.d}</p>${fx ? `<p class="fx">${fx}</p>` : ''}<h4>为什么成立</h4><p>${why}</p><h4>在这局游戏里</h4><p>${eg}</p>${where.length ? `<p class="note">还会在这些卡里遇到它：${where.slice(0, 6).join('、')}${where.length > 6 ? '……' : ''}</p>` : ''}<p class="src">${m.src}</p></div></div><div class="mini pager"><button data-a="model" data-v="${nb(-1)}">上一页</button><button data-a="codex">目录</button><button data-a="model" data-v="${nb(1)}">下一页</button></div>`, 'book'); }
+  sheet('模型图鉴', `<p class="lede">遇到一个，收进来一个。现在有 <b class="num">${all.size}</b> 个，一共 <b class="num">${IDS.length}</b> 个。</p>${Object.entries(GROUPS).map(([k, g]) => `<section class="shelf" style="--g:${g[2]}"><h3>${g[0]}<small>${g[1]}</small></h3><div class="grid">${IDS.filter(i => MODELS[i].g === k).map(i => all.has(i) ? `<button data-a="model" data-v="${i}" class="${fresh.includes(i) ? 'new' : ''}"><em class="num">${no(i)}</em>${modelPlate(i, g[2])}<b>${MODELS[i].n}</b></button>` : `<div class="off"><em class="num">${no(i)}</em>${modelPlate(i, g[2])}<b>还没遇到</b></div>`).join('')}</div></section>`).join('')}`, 'book');
 }
-const how = () => sheet('怎么玩', `<ul class="rules" style="margin-top:0"><li><b>目标</b>让资产每年带来的钱，超过你每年的开销。游戏里叫“走出轮子”。然后去做你开局选的那件事。</li><li><b>一年怎么过</b>先看账单，再遇到一两件事：一门生意，或者一段生活。最后用剩下的精力学点东西，过年。</li><li><b>五个问题</b>每个花一点精力。问到第几个就动手，由你决定。</li><li><b>能力圈</b>在你懂的行业里，你会多看见一条线索，估价也更准。别的行业可以学。</li><li><b>打孔</b>一局十次。基金、还债、过日子都不算。</li><li><b>结局</b>会把“做得对不对”和“结果好不好”分开算。有些钱是靠运气赚的，有些亏不怪你。</li></ul><div class="mini"><button data-a="mute">${mute() ? '打开声音' : '关掉声音'}</button></div>`);
-const quarrel = () => sheet('三个人在哪里吵架', `<p>把他们放进同一局游戏，不等于他们意见一致。这几处分歧值得自己想一想。</p><div style="margin-top:14px">${QUARREL.map(q => `<div class="vs"><h3 style="margin:0">${q.t}</h3><p><b>清崎：</b>${q.k}</p><p><b>巴菲特：</b>${q.b}</p><p class="note">${q.g}</p></div>`).join('')}</div>`);
-const about = () => sheet('关于与出处', `<p>《长坡》是一款独立制作的学习游戏。清崎、巴菲特、芒格和他们的公司都没有参与，也没有授权或推荐它。</p><p style="margin-top:10px">每张卡后面的三行点评，是照着他们公开讲过的思路写的，不是他们的原话。模型册里每一条都注明了出处。</p><p style="margin-top:10px">游戏里的公司、价格、涨跌和概率全是编的，为了二十分钟能玩完，做了很大的简化。这里没有投资建议，真要用钱的时候，请自己查清楚，或者去问有资质、不靠你成交赚钱的人。</p><p style="margin-top:10px">进度只存在你自己的浏览器里，不上传，也不收集任何信息。</p><p class="note" style="margin-top:14px">标题字体裁自思源黑体（SIL OFL 1.1）。画面和声音都由代码生成。</p>`);
+const term = k => { const [a, b] = TERMS[k]; const pop = document.createElement('div'); $('.pop')?.remove(); pop.className = 'pop'; pop.setAttribute('role', 'dialog'); pop.innerHTML = `<h4>${k}</h4><p>${a}</p><p class="note">${b}</p><button data-a="unpop">明白了</button>`; (dlg.open ? dlg : document.body).append(pop); $('button', pop).focus(); };
+const how = () => sheet('怎么玩', `<ol class="rules"><li><h3>目标</h3><p>让资产每年带来的钱，超过你每年的开销。游戏里叫“走出轮子”。然后去做你开局选的那件事。</p></li><li><h3>一年怎么过</h3><p>先看去年的账，再遇到一两件事：一门生意，或者一段生活。最后用剩下的精力学点东西，过年。</p></li><li><h3>五个问题</h3><p>每个花一点精力，答案里有图。问到第几个就动手，由你决定。</p></li><li><h3>能力圈</h3><p>在你懂的行业里，你会多看见一条线索，估价也更准。别的行业可以学。</p></li><li><h3>打孔</h3><p>一局十次。基金、还债、过日子都不算。</p></li><li><h3>雪球</h3><p>大小跟着净资产走，用的是对数：10 万和 100 万差一倍，100 万和 1000 万也差不多一倍。天气跟着市场走，天色跟着年龄走，从三十岁的黎明到五十岁的黄昏。</p></li><li><h3>结局</h3><p>会把“做得对不对”和“结果好不好”分开算。有些钱是靠运气赚的，有些亏不怪你。</p></li></ol><h3>设置</h3><div class="mini"><button data-a="teach" aria-pressed="${teach()}">边玩边讲：${teach() ? '开' : '关'}</button><button data-a="mute" aria-pressed="${!mute()}">声音：${mute() ? '关' : '开'}</button><button data-a="retell">把讲过的概念再讲一遍</button></div>`);
+const quarrel = () => sheet('三个人在哪里吵架', `<p class="lede">把他们放进同一局游戏，不等于他们意见一致。这几处分歧值得自己想一想。</p><div class="cast">${[['k', '清崎', '先问钱往哪里流'], ['b', '巴菲特', '先问东西值多少'], ['m', '芒格', '先问怎样会搞砸']].map(([k, n, t]) => `<figure class="p-${k}">${EMBLEM[k]}<figcaption><b>${n}</b>${t}</figcaption></figure>`).join('')}</div>${QUARREL.map(q => `<article class="vs"><h3>${q.t}</h3><div class="p-k"><b>清崎</b><p>${q.k}</p></div><div class="p-b"><b>巴菲特</b><p>${q.b}</p></div><p class="ed">${q.g}</p></article>`).join('')}<p class="note">芒格在这几场争论里多半站在巴菲特一边。他真正的贡献是另一个问题：先列出怎样一定会输，然后避开。</p>`, 'book');
+const about = () => sheet('关于与出处', `<p>《长坡》是一款独立制作的学习游戏。清崎、巴菲特、芒格和他们的公司都没有参与，也没有授权或推荐它。所以这里不画他们的脸，只用三个标记代表三种看事情的方式。</p><p>每张卡后面的三行点评，是照着他们公开讲过的思路写的，不是他们的原话。图鉴里每一条都注明了出处。</p><p>游戏里的公司、价格、涨跌和概率全是编的，为了二十分钟能玩完，做了很大的简化。这里没有投资建议，真要用钱的时候，请自己查清楚，或者去问有资质、不靠你成交赚钱的人。</p><p>进度和海报都只在你自己的设备上生成和保存，不上传，也不收集任何信息。</p><h3>画面</h3><p>雪山是用程序算出来的：先用噪声搭出山脊，再模拟水流侵蚀，最后按太阳的位置实时打光。树、房子、插画和图版都由代码绘制，没有使用现成的图片素材。风格上学习了瑞士旅行海报、日本新版画、瑞士国际主义版式和宋代山水的构图。</p><p class="note">中文标题：思源宋体。英文：EB Garamond。数字：IBM Plex Sans。都采用 SIL OFL 1.1 授权。</p>`);
 
 // —— 结局 ——
 function verdict(r) {
   const fr = r.free, j = r.judge, luck = r.quad.luck.length;
   if (r.bankrupt && !fr) return ['乘过一次零', '前面攒下的数字，被一个零清掉了。你后来又站起来继续滚，这比数字难得。下一局，先想怎样不会出局。'];
-  if (fr && r.dream) return j >= 0.65 ? ['自由，而且没有白自由', `第 ${fr} 年走出轮子，第 ${r.dream} 年去做了一直想做的事。多数人把这两件事的顺序想反了，或者只做到前一半。`] : ['你到了，路上有点险', '轮子走出来了，想做的事也做了。不过有几次是风把你推过去的。下面那张表会告诉你是哪几次。'];
-  if (fr && fr <= 13) return ['早早听见了风声', `第 ${fr} 年，资产就追上了开销。剩下的坡，都是你自己的时间。`];
-  if (fr && luck >= 2 && luck >= r.quad.skill.length) return ['运气不错的人', '你自由了。只是有好几笔钱，按当时手上的线索不该赚到。同样的动作再来十次，结果会不一样。'];
-  if (fr) return ['坐得住的人', `第 ${fr} 年，资产追上了开销。没有哪一年特别精彩，这正是它能成的原因。`];
-  if (r.W > r.sis * 1.05) return ['雪球很大，轮子没停', '论净资产，你走到了很多人前面。可是开销和资产收入之间还差一截，所以明天早上你还得去上班。看看是哪一边该动。'];
-  if (r.punches <= 2) return ['一直在等', '你几乎没有出过手。等待是本事，但它是为了那几次出手准备的。票上还剩很多孔。'];
-  if (j >= 0.6) return ['慢，但方向是对的', '你大多数判断都站得住，只是时间不够，或者机会来时手头正紧。这条坡再长十年，结局会不同。'];
+  if (fr && r.dream) return j >= .65 ? ['自由，而且没有白自由', `第 ${fr} 年走出轮子，第 ${r.dream} 年去做了一直想做的事。多数人把这两件事的顺序想反了，或者只做到前一半。`] : ['你到了，路上有点险', '轮子走出来了，想做的事也做了。不过有几次是风把你推过去的。下面那张表会告诉你是哪几次。'];
+  if (fr && fr <= 13) return ['早早听见了风声', `第 ${fr} 年，资产就追上了开销。剩下的坡，都是你自己的时间。`]; if (fr && luck >= 2 && luck >= r.quad.skill.length) return ['运气不错的人', '你自由了。只是有好几笔钱，按当时手上的线索不该赚到。同样的动作再来十次，结果会不一样。']; if (fr) return ['坐得住的人', `第 ${fr} 年，资产追上了开销。没有哪一年特别精彩，这正是它能成的原因。`];
+  if (r.W > r.sis * 1.05) return ['雪球很大，轮子没停', '论净资产，你走到了很多人前面。可是开销和资产收入之间还差一截，所以明天早上你还得去上班。看看是哪一边该动。']; if (r.punches <= 2) return ['一直在等', '你几乎没有出过手。等待是本事，但它是为了那几次出手准备的。票上还剩很多孔。']; if (j >= .6) return ['慢，但方向是对的', '你大多数判断都站得住，只是时间不够，或者机会来时手头正紧。这条坡再长十年，结局会不同。'];
   return ['还在轮子里', '跑了二十年，风景差不多。好消息是，下面列出的每一个错误，都已经在一局游戏里付过钱了。'];
 }
-function finish() { G.s.over = true; store.set('run', null); store.set('games', String(+(store.get('games') || 0) + 1)); const m = G.s.models.filter(x => !codex.includes(x)); codex = [...codex, ...m]; store.set('codex', JSON.stringify(codex)); report(); }
+function finish() { G.s.over = true; R = G.report(); [...R.list, ...R.dodged, ...R.missed].forEach(l => { l.n = l.n.replace('转让：', ''); }); G.s.seedKey ??= G.seed >>> 0; store.set('run', null); store.set('games', String(+(store.get('games') || 0) + 1)); keep(); store.set('last', JSON.stringify({ s: slim(G.s) })); report(); }
+const slim = s => ({ year: s.year, log: s.log.map(l => ({ kind: l.kind, id: l.id, n: l.n, y: l.y, v: l.v, pick: l.pick })), hist: s.hist, freeYear: s.freeYear, dreamYear: s.dreamYear, quit: s.quit, bankrupt: s.bankrupt, seedKey: s.seedKey });
 let R;
 function report() {
-  R = G.report(); const r = R, s = G.s, v = verdict(r), li = (a, e) => a.length ? `<ul>${a.map(l => `<li>${l.n}<br><span class="hd num">投 ${f(l.cost)}，${l.held ? '连本带利值' : '一共拿回'} ${f(Math.max(0, l.back))}</span></li>`).join('')}</ul>` : `<p class="hd">${e}</p>`;
-  const vsSis = r.W >= r.sis ? `你比林姐多 ${f(r.W - r.sis)} 万。她每年花在投资上的时间，大约是十分钟。你多出来的这些，值不值你花的心思，只有你知道。` : `林姐比你多 ${f(r.sis - r.W)} 万。她什么也没研究，发了工资就买指数，然后忘掉。很多专业人士也输给了她。`;
-  const buys = r.list.filter(l => l.v !== 'right' && l.v !== 'even').slice(0, 5), games = +(store.get('games') || 1);
-  app.innerHTML = `<div class="hill top m-calm">${scene()}</div><div class="rep"><h1>${v[0]}</h1><p class="out">${v[1]}</p>
-<dl class="kv num"><div><dt>净资产</dt><dd>${f(r.W)} 万</dd></div><div><dt>走出轮子</dt><dd>${r.free ? `第 ${r.free} 年` : '还没有'}</dd></div><div><dt>资产收入／开销</dt><dd>${f(Math.max(0, r.passive))}／${f(r.outgo)}</dd></div><div><dt>判断站得住的</dt><dd>${Math.round(r.judge * 100)}%</dd></div></dl>
-<section><h2>你、林姐和老周</h2><p>同样的起点。林姐只买指数，老周借钱追热门。</p><p class="leg" style="margin-top:8px"><span><i style="background:var(--you)"></i>你</span><span><i style="background:var(--lin)"></i>林姐</span><span><i style="background:var(--zhou)"></i>老周</span></p>${lineChart()}<p class="tip num" id="tip">点一下图，看某一年</p><p>${vsSis}${r.zhouBust ? ` 老周爆过 ${r.zhouBust} 次仓。` : ''}</p><details><summary>看每一年的数字</summary><div class="num">${s.hist.map(h => `<div class="lr"><span>第 ${h.y} 年</span><span class="n">你 ${f(h.w)}　林姐 ${f(h.sis)}　老周 ${f(h.zhou)}</span></div>`).join('')}</div></details></section>
-<section><h2>本事和运气</h2><p>判断只看你当时能看到的线索，不看后来涨没涨。</p><div class="quad"><div class="q1"><h3>判断对，也赚了</h3>${li(r.quad.skill, '这一格留给下一局。')}</div><div class="q2"><h3>判断错，却赚了</h3>${li(r.quad.luck, '没有。运气没帮过你，也没骗过你。')}</div><div class="q3"><h3>判断对，但没赚到</h3>${li(r.quad.unlucky, '没有。')}</div><div class="q4"><h3>判断错，也没赚到</h3>${li(r.quad.fair, '一个都没有，难得。')}</div></div><p class="note" style="margin-top:10px">右上角最危险。它会让人下次把注下得更大。</p></section>
-${buys.length ? `<section><h2>回头看这几次出手</h2>${buys.map(l => `<p class="why"><b>第 ${l.y} 年，${l.n}</b><br>${l.why}</p>`).join('')}</section>` : ''}
-<section><h2>没有写进账本的</h2><p>你躲开了 ${r.dodged.length} 个坑${r.dodged.length ? `：${r.dodged.map(l => l.n).slice(0, 8).join('、')}` : ''}。</p><p style="margin-top:8px">${r.missed.length ? `你也放走了 ${r.missed.length} 个好机会：${r.missed.map(l => l.n).slice(0, 6).join('、')}。当时你买得起，价钱也合适。巴菲特说，他有些最糟的错误正是这一类。` : '买得起的好机会，你没有放走过。'}</p></section>
-${r.biases.length ? `<section><h2>你最容易在哪里滑倒</h2>${r.biases.slice(0, 3).map(([b, n]) => `<p class="why"><b>${BIAS[b][0]}</b>，${n} 次<br>${BIAS[b][1]}</p>`).join('')}</section>` : ''}
-<section><h2>坡还很长</h2><p>假设从五十岁起，不再添一分钱，也不取。每年长 8%，扣掉 3% 的物价。</p><div class="hillbox" id="hb"></div><label class="num" id="agel" for="age"></label><input type="range" id="age" min="50" max="90" value="50" aria-label="年龄"></section>
+  const r = R, s = G.s, v = verdict(r), ev = memories(s).filter(e => e.k !== 'steps' || e.w > 1), key = ev.filter((e, i) => e.w >= 1.4);
+  document.body.dataset.v = 'end'; dlg.open && dlg.close(); lookback(v, s);
+  const li = (a, e) => a.length ? `<ul>${a.map(l => `<li>${l.n}<small class="num">投 ${f(l.cost)}，${l.held ? '连本带利值' : '一共拿回'} ${f(Math.max(0, l.back))}</small></li>`).join('')}</ul>` : `<p class="note">${e}</p>`;
+  const vs = r.W >= r.sis ? `你比林姐多 ${f(r.W - r.sis)} 万。她每年花在投资上的时间，大约是十分钟。你多出来的这些，值不值你花的心思，只有你知道。` : `林姐比你多 ${f(r.sis - r.W)} 万。她什么也没研究，发了工资就买指数，然后忘掉。很多专业人士也输给了她。`;
+  const buys = r.list.filter(l => l.v !== 'right' && l.v !== 'even').slice(0, 5), q = s.lessons.q || {}, tot = Object.values(q).reduce((a, b) => a + b, 0), games = +(store.get('games') || 1), newM = s.models.length, nextM = IDS.filter(i => !codex.includes(i)).sort((a, b) => TIER[a] - TIER[b]).slice(0, 1);
+  app.innerHTML = `<div class="ending"><section class="summit"><div><p class="en" lang="en">The Long Slope</p><h1>${v[0]}</h1><p class="lede">${v[1]}</p></div><button class="txt" data-a="down">往下看这二十年</button></section><div class="rep">
+<dl class="kv"><div><dt>净资产</dt><dd class="num">${f(r.W)}<small>万</small></dd></div><div><dt>走出轮子</dt><dd class="num">${r.free ? `${AGE0 + r.free - 1}<small>岁</small>` : '<span>还没有</span>'}</dd></div><div><dt>资产收入，对开销</dt><dd class="num">${f(Math.max(0, r.passive))}<small>对 ${f(r.outgo)} 万</small></dd></div><div><dt>判断站得住的</dt><dd class="num">${Math.round(r.judge * 100)}<small>%</small></dd></div></dl>
+<section><h2>这幅风景里有什么</h2><p>画里的每一样东西，都是你这一局真的经历过的。</p><ol class="road-list">${key.map(e => `<li><b class="num">${AGE0 + e.y - 1}</b><span>${e.t}</span></li>`).join('')}</ol></section>
+<section><h2>做成一张海报</h2><p>在你的设备上生成，不会上传。</p><div class="mini chips">${Object.entries(SIZES).map(([k, z]) => `<button data-a="poster" data-v="${k}">${z[2]}</button>`).join('')}</div></section>
+<section><h2>你、林姐和老周</h2><p>同样的起点。林姐只买指数，老周借钱追热门。</p>${lineChart()}<p class="tip num" id="tip">在图上划一划，看某一年</p><p>${vs}${r.zhouBust ? `老周爆过 ${r.zhouBust} 次仓。` : ''}</p><details><summary>每一年的数字</summary><table class="num"><thead><tr><th>年龄</th><th>你</th><th>林姐</th><th>老周</th></tr></thead><tbody>${s.hist.map(h => `<tr><td>${AGE0 + h.y - 1}</td><td>${f1(h.w)}</td><td>${f1(h.sis)}</td><td>${f1(h.zhou)}</td></tr>`).join('')}</tbody></table></details></section>
+<section><h2>轮子是怎么停下来的</h2><p>${r.free ? `金色那条越过深色那条的地方，就是你自由的那一年。` : '金色那条还没有追上深色那条。两条线之间的距离，就是你还需要工资的理由。'}</p>${freeChart()}</section>
+<section><h2>本事和运气</h2><p>判断只看你当时能看到的线索，不看后来涨没涨。</p><div class="quad"><div class="q1"><h3>判断对，也赚了</h3>${li(r.quad.skill, '这一格留给下一局。')}</div><div class="q2"><h3>判断错，却赚了</h3>${li(r.quad.luck, '没有。运气没帮过你，也没骗过你。')}</div><div class="q3"><h3>判断对，但没赚到</h3>${li(r.quad.unlucky, '没有。')}</div><div class="q4"><h3>判断错，也没赚到</h3>${li(r.quad.fair, '一个都没有，难得。')}</div></div><p class="note">右上角最危险。它会让人下次把注下得更大。</p></section>
+${buys.length ? `<section><h2>回头看这几次出手</h2>${buys.map(l => `<div class="why"><h3><span class="num">${AGE0 + l.y - 1}</span> 岁，${l.n}</h3><p>${l.why}</p></div>`).join('')}</section>` : ''}
+<section><h2>没有写进账本的</h2>${((a, b) => `<p>你躲开了 ${a.length} 个坑${a.length ? `：${a.map(l => l.n).slice(0, 8).join('、')}` : ''}。</p>${b.length ? `<p>还有 ${b.length} 次，东西不一定差，只是价钱不对，你没有买：${b.map(l => l.n).slice(0, 8).join('、')}。</p>` : ''}`)(r.dodged.filter(l => ['toxic', 'hard'].includes(DEALS.find(d => d.id === l.id).cls)), r.dodged.filter(l => !['toxic', 'hard'].includes(DEALS.find(d => d.id === l.id).cls)))}<p>${r.missed.length ? `你也放走了 ${r.missed.length} 个好机会：${r.missed.map(l => l.n).slice(0, 6).join('、')}。当时你买得起，价钱也合适。巴菲特说，他有些最糟的错误正是这一类。` : '买得起的好机会，你没有放走过。'}</p></section>
+${tot ? `<section><h2>你习惯从哪里看</h2><p>这一局你问了 ${tot} 个问题。</p><div class="habit">${Object.entries(QUESTIONS).map(([k, x]) => `<div class="row"><span>${x.n}</span><i style="--w:${(q[k] || 0) / Math.max(...Object.values(q)) * 100}%"></i><b class="num">${q[k] || 0}</b></div>`).join('')}</div><p>${habit(q)}</p></section>` : ''}
+${r.biases.length ? `<section><h2>你最容易在哪里滑倒</h2>${r.biases.slice(0, 3).map(([b, n]) => `<div class="why"><h3>${BIAS[b][0]}<small class="num">${n} 次</small></h3><p>${BIAS[b][1]}</p></div>`).join('')}</section>` : ''}
+<section><h2>坡还很长</h2><p>假设从五十岁起，不再添一分钱，也不取。每年长 8%，扣掉 3% 的物价。</p><div class="hillbox" id="hb"></div><label id="agel" for="age"></label><input type="range" id="age" min="50" max="90" value="50" aria-label="年龄"></section>
+<section><h2>这一局收进图鉴的</h2><p>遇到了 ${newM} 个思维模型。${nextM.length ? '还没遇到的，换个职业、换几种选择就会出现。' : '四十六个都齐了。'}</p><div class="mini"><button data-a="codex">翻开图鉴，${codex.length} / ${IDS.length}</button></div></section>
 <section><h2>给下一局的自己留一句话</h2><p class="note">只存在这台设备上，下次打开就能看见。</p><textarea id="note" maxlength="80" aria-label="留给自己的一句话" placeholder="比如：别人催我的时候，先睡一觉。">${esc(store.get('note') || '')}</textarea></section>
-<section class="acts"><button class="btn" data-a="new">再滑一次</button><button class="btn alt" data-a="share">把结果发给朋友</button><button class="btn alt" data-a="codex">翻翻模型册，${codex.length}/${Object.keys(MODELS).length}</button><button class="link" data-a="home">回到封面</button>${games === 1 ? '<p class="note">换个职业会是另一局。外科医生挣得最多，也最难走出轮子。</p>' : ''}</section></div>`;
-  moveBall(app, YEARS, r.W, r.free, true); scrollTo(0, 0); aging(50);
-  $('#age').addEventListener('input', e => aging(+e.target.value)); $('#note').addEventListener('input', e => store.set('note', e.target.value.trim() || null));
-  const ch = $('#lc'); ch.addEventListener('pointermove', e => tip(e)); ch.addEventListener('pointerdown', e => tip(e));
+<section><h2>下一局可以试试</h2><p>${nextTry(r, games)}</p>${acts('<button class="btn" data-a="new">再走一次</button><button class="btn alt" data-a="share">把结果发给朋友</button><button class="txt" data-a="home">回到封面</button>')}</section></div></div>`;
+  scrollTo(0, 0); aging(50); $('#age').addEventListener('input', e => aging(+e.target.value)); $('#note').addEventListener('input', e => store.set('note', e.target.value.trim() || null)); const ch = $('#lc'); ch.addEventListener('pointermove', tip); ch.addEventListener('pointerdown', tip);
 }
-function aging(a) {
-  const w = Math.max(0, R.W) * 1.05 ** (a - 50), rad = 7 + 58 * Math.sqrt(1.05 ** (a - 50) / 1.05 ** 40), x = 40 + (a - 50) / 40 * 230, y = 88 + (x / 390) * 66;
-  $('#hb').innerHTML = `<svg viewBox="0 0 390 190" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path d="M0 88L390 154V190H0z" fill="#fff"/><circle cx="${x}" cy="${y - rad + 2}" r="${rad}" fill="#fff" stroke="#35526B" stroke-width="3"/></svg>`;
-  $('#agel').textContent = `${a} 岁，相当于今天的 ${f(w)} 万${a > 50 ? `，是五十岁时的 ${f(1.05 ** (a - 50))} 倍` : '。往右拖动试试'}`;
+const habit = q => { const sum = Object.values(q).reduce((x, y) => x + y, 0); if (sum < 12) return `二十年里只问了 ${sum} 个问题。卡片上的线索，大部分你没有看见。下一局试着每次打孔之前，至少问两个。`; const a = Object.keys(QUESTIONS).sort((x, y) => (q[x] || 0) - (q[y] || 0))[0]; return { zhang: '你最少问「真正落袋多少」。流水最好看，落袋才算数。下一局试着每次先问它。', he: '你最少问「十年后还在吗」。眼下赚钱的生意很多，能一直赚的很少。', ren: '你最少问「他图什么」。看清对方怎么拿钱，常常比看报表更快。', fan: '你最少问「怎样会亏光」。芒格会先问这一句。', gu: '你最少问「它大概值多少」。东西再好，买贵了也会变成坏投资。' }[a]; };
+const nextTry = (r, n) => !r.free && r.W > r.sis ? '你会赚钱，但开销追得太紧。下一局在涨工资、换房子那几张卡上，试着什么都不改变。' : r.quad.luck.length > 1 ? '有几次是运气帮了忙。下一局给自己定个规矩：没问过「怎样会亏光」，就不打孔。' : r.missed.length > 2 ? '你看得懂，却没动手。下一局留好现金，看到便宜的好东西时，放重一点。' : r.free && n < 3 && G.s.job !== 'doctor' ? '换外科医生试试。他挣得最多，花得也最多，是最难走出轮子的一个。' : r.free && G.s.job === 'doctor' && n < 6 ? '最难的一局你走出来了。换厨师或会计，看看钱少的时候，判断会不会不一样。' : r.free ? '把「边玩边讲」关掉，不看估价，只问三个问题，看还能不能走出来。' : '下一局前五年别急着出手，先把半年开销攒够，再把闲钱放进指数里等。机会来时，你手里要有钱。';
+// 回望：镜头从雪球拉远，路一点点显出来
+function lookback(v, s) {
+  $('#pano')?.remove(); const cv = document.createElement('canvas'); cv.id = 'pano'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', '你走过的二十年：一条从远山到谷底的雪球轨迹'); document.body.insertBefore(cv, app); const go = first => { const W = innerWidth, H = innerHeight, d = Math.min(devicePixelRatio || 1, W > 1000 ? 1.5 : 2); cv.width = W * d; cv.height = H * d; const full = document.createElement('canvas'), base = document.createElement('canvas'); full.width = base.width = cv.width; full.height = base.height = cv.height; const g = full.getContext('2d'); const info = paint(g, cv.width, cv.height, { ...s, seedKey: s.seedKey }, { base: () => base.getContext('2d').drawImage(full, 0, 0) }); const c = cv.getContext('2d'), [bx, by] = info.ball; const at = k => { const e = 1 - (1 - k) ** 3, z = 2.5 - 1.5 * e, ox = bx * (1 - e), oy = by * (1 - e); const tr = () => c.setTransform(z, 0, 0, z, bx - bx * z + (cv.width / 2 - bx) * (1 - e) * .5, by - by * z - (by - cv.height * .55) * (1 - e) * .6); void ox; void oy; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#cbb8c0'; c.fillRect(0, 0, cv.width, cv.height); tr(); c.drawImage(full, 0, 0); }; if (!first || St.reduced()) return at(1); const t0 = performance.now(), D = 4200; let stop = false; const skip = () => { stop = true; }; addEventListener('pointerdown', skip, { once: true }); addEventListener('wheel', skip, { once: true, passive: true }); const loop = t => { const k = stop ? 1 : Math.min(1, (t - t0) / D); at(k); if (k < 1) requestAnimationFrame(loop); else document.body.classList.add('seen'); }; document.body.classList.remove('seen'); requestAnimationFrame(loop); }; St.pause(true); go(true); let tm; onresize = () => { if (document.body.dataset.v !== 'end') return; clearTimeout(tm); tm = setTimeout(() => go(false), 200); };
 }
-const CW = 360, CH = 210; let cx, cy;
+async function makePoster(kind) {
+  const v = verdict(R), j = JOBS.find(x => x.id === G.s.job), s = G.s; sheet('纪念海报', '<p class="note">正在画……</p>', 'book'); await new Promise(r => setTimeout(r, 60)); const c = await poster(kind, s, { title: v[0], line: `${j.n}，三十岁到${AGE0 + s.year - 1 >= 49 ? '五十' : AGE0 + s.year - 1}岁`, nums: [['净资产', f(R.W) + ' 万'], ['走出轮子', R.free ? `${AGE0 + R.free - 1} 岁` : '还在路上'], ['资产收入', f(Math.max(0, R.passive)) + ' 万']] });
+  const b = await new Promise(r => c.toBlob(r, 'image/png')), url = URL.createObjectURL(b), name = `changpo-${kind}.png`; sheet('纪念海报', `<div class="mini chips">${Object.entries(SIZES).map(([k, z]) => `<button data-a="poster" data-v="${k}" aria-pressed="${k === kind}">${z[2]}</button>`).join('')}</div><img class="poster" src="${url}" alt="你的长坡纪念海报"><div class="acts"><a class="btn" href="${url}" download="${name}">存下这张海报</a>${navigator.canShare?.({ files: [new File([b], name, { type: 'image/png' })] }) ? '<button class="btn alt" data-a="sendposter">发给朋友</button>' : ''}</div><p class="note">在手机上，也可以长按图片保存。</p>`, 'book'); makePoster.file = new File([b], name, { type: 'image/png' });
+}
+function aging(a) { const w = Math.max(0, R.W) * 1.05 ** (a - 50), rad = 6 + 54 * Math.sqrt(1.05 ** (a - 50) / 1.05 ** 40), x = 40 + (a - 50) / 40 * 250, y = 92 + x / 390 * 58 + 4 * Math.sin(x / 40), k = (a - 50) / 40, sky = [[230, 176, 140], [58, 74, 104]].reduce((p, q) => p.map((z, i) => Math.round(z + (q[i] - z) * k))); $('#hb').innerHTML = `<svg viewBox="0 0 390 190" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="hs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#59698A"/><stop offset="1" stop-color="rgb(${sky})"/></linearGradient><radialGradient id="hg" cx=".36" cy=".3" r=".85"><stop offset="0" stop-color="#FBF3EA"/><stop offset=".6" stop-color="#D8CDD6"/><stop offset="1" stop-color="#8E96B2"/></radialGradient></defs><rect width="390" height="190" fill="url(#hs)"/>${k > .5 ? [[60, 24], [140, 44], [230, 18], [300, 50], [350, 28], [190, 70]].map(([p, q]) => `<circle cx="${p}" cy="${q}" r="1" fill="#F7F0E4" opacity="${(k - .5) * 1.8}"/>`).join('') : ''}<path d="M0 98L40 74 72 88 118 50 150 78 196 60 238 92 290 70 340 96 390 82V190H0z" fill="#7E87A5" opacity=".8"/><path d="M118 50L150 78 138 74 128 82 116 66 104 74z" fill="#E3AE92"/><path d="M0 92Q60 100 130 112T390 152V190H0z" fill="#E4DCE3"/><path d="M0 95Q60 103 ${x * .5} ${95 + x * .5 / 390 * 58}T${x} ${y}" fill="none" stroke="#A9AFC8" stroke-width="${2 + rad * .16}" stroke-linecap="round"/><ellipse cx="${x + rad * .5}" cy="${y + 2}" rx="${rad * 1.1}" ry="${rad * .13}" fill="#8E96B2" opacity=".55"/><circle cx="${x}" cy="${y - rad + 3}" r="${rad}" fill="url(#hg)"/></svg>`; $('#agel').innerHTML = `<b class="num">${a}</b> 岁，相当于今天的 <b class="num">${f(w)}</b> 万${a > 50 ? `，是五十岁时的 <b class="num">${f(1.05 ** (a - 50))}</b> 倍` : '。往右拖动试试'}`; }
+const CW = 360, CH = 220; let cx, cy;
+const axis = (mx, mn, x0, x1) => { const st = [2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].find(q => mx / q <= 4.5) || 5000; let g = ''; for (let v = 0; v <= mx; v += st) g += `<path d="M${x0} ${cy(v)}H${x1}" stroke="${v ? '#D9E4E8' : '#20394B'}" stroke-width="${v ? .8 : 1}"/><text x="${x0 - 5}" y="${cy(v) + 4}" text-anchor="end">${v.toLocaleString('en-US')}</text>`; return g; };
+const ends = (S, h) => { const e = S.map(x => ({ n: x[2], y: cy(x[3] ? x[3](h.at(-1)) : h.at(-1)[x[0]]) })).sort((a, b) => a.y - b.y); e.forEach((q, i) => { if (i && q.y - e[i - 1].y < 16) q.y = e[i - 1].y + 16; }); const o = e.at(-1).y - (CH - 16); if (o > 0) e.forEach(q => { q.y -= o; }); return e.map(q => `<text class="lab" x="${CW - 38}" y="${q.y + 5}">${q.n}</text>`).join(''); };
+const path = (h, fn) => h.map((p, i) => (i ? 'L' : 'M') + cx(i).toFixed(1) + ' ' + cy(fn(p)).toFixed(1)).join('');
 function lineChart() {
-  const h = G.s.hist, mx = Math.max(...h.flatMap(p => [p.w, p.sis, p.zhou])) * 1.06, mn = Math.min(0, ...h.flatMap(p => [p.w, p.zhou])); cx = i => 34 + i * (CW - 78) / Math.max(1, h.length - 1); cy = v => CH - 22 - (v - mn) / (mx - mn) * (CH - 34);
-  const step = [10, 20, 50, 100, 200, 500, 1000, 2000].find(x => mx / x <= 4.5) || 5000; let grid = ''; for (let v = 0; v <= mx; v += step) grid += `<path d="M34 ${cy(v)}H${CW - 44}" stroke="#D3E2EC"/><text x="28" y="${cy(v) + 4}" text-anchor="end">${v}</text>`;
-  const S = [['sis', '#0E9F7A', '林姐'], ['zhou', '#D9432A', '老周'], ['w', '#2A6FD6', '你']], ends = S.map(x => ({ n: x[2], y: cy(h.at(-1)[x[0]]) })).sort((a, b) => a.y - b.y); ends.forEach((e, i) => { if (i && e.y - ends[i - 1].y < 16) e.y = ends[i - 1].y + 16; }); const over = ends.at(-1).y - (CH - 14); if (over > 0) ends.forEach(e => e.y -= over);
-  return `<svg class="chart" id="lc" viewBox="0 0 ${CW} ${CH}" role="img" aria-label="二十年净资产曲线，单位万">${grid}${S.map(([k, c]) => `<path d="${h.map((p, i) => (i ? 'L' : 'M') + cx(i).toFixed(1) + ' ' + cy(p[k]).toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`).join('')}${ends.map(e => `<text class="lab" x="${CW - 38}" y="${e.y + 5}">${e.n}</text>`).join('')}<path id="cur" d="" stroke="#12263A"/><text x="34" y="${CH - 3}">30 岁</text><text x="${cx(h.length - 1)}" y="${CH - 3}" text-anchor="end">${AGE0 + h.length - 1} 岁</text></svg>`;
+  const h = G.s.hist, mx = Math.max(...h.flatMap(p => [p.w, p.sis, p.zhou])) * 1.06, mn = Math.min(0, ...h.flatMap(p => [p.w, p.zhou])); cx = i => 40 + i * (CW - 84) / Math.max(1, h.length - 1); cy = v => CH - 24 - (v - mn) / (mx - mn) * (CH - 38);
+  const line = path(h, p => p.w), peaks = h.map((p, i) => i && i < h.length - 1 ? `M${cx(i).toFixed(1)} ${cy(p.w).toFixed(1)}L${(cx(i) + 9).toFixed(1)} ${(cy(p.w) + (cy(0) - cy(p.w)) * (.08 + (i * 37 % 10) / 48)).toFixed(1)}L${cx(i + 1).toFixed(1)} ${cy(h[i + 1].w).toFixed(1)}Z` : '').join('');
+  return `<svg class="chart" id="lc" viewBox="0 0 ${CW} ${CH}" role="img" aria-label="二十年净资产曲线，单位万"><path d="${line}L${cx(h.length - 1)} ${cy(Math.max(0, mn))}L40 ${cy(Math.max(0, mn))}Z" fill="#C8DDE6" opacity=".62"/><path d="${peaks}" fill="#8FAEBD" opacity=".42"/>${axis(mx, mn, 40, CW - 44)}<path d="${path(h, p => p.sis)}" fill="none" stroke="#31594E" stroke-width="1.6" stroke-dasharray="5 3"/><path d="${path(h, p => p.zhou)}" fill="none" stroke="#B95343" stroke-width="1.4"/><path d="${line}" fill="none" stroke="#182D3B" stroke-width="2.2" stroke-linejoin="round"/>${ends([['sis', '', '林姐'], ['zhou', '', '老周'], ['w', '', '你']], h)}<path id="cur" d="" stroke="#182D3B" stroke-width=".8"/><text x="40" y="${CH - 5}">30 岁</text><text x="${cx(h.length - 1)}" y="${CH - 5}" text-anchor="end">${AGE0 + h.length - 1} 岁</text></svg>`;
 }
-function tip(e) { const b = $('#lc').getBoundingClientRect(), h = G.s.hist, x = (e.clientX - b.left) / b.width * CW, i = Math.max(0, Math.min(h.length - 1, Math.round((x - 34) / ((CW - 78) / Math.max(1, h.length - 1))))), p = h[i]; $('#cur').setAttribute('d', `M${cx(i)} 8V${CH - 22}`); $('#tip').textContent = `第 ${p.y} 年：你 ${f(p.w)}，林姐 ${f(p.sis)}，老周 ${f(p.zhou)}（万）`; }
-async function share() {
-  const v = verdict(R), j = JOBS.find(x => x.id === G.s.job), t = `我在《长坡》里从三十岁滚到五十岁。\n${j.n}，${R.free ? `第 ${R.free} 年走出轮子` : '还没走出轮子'}，净资产 ${f(R.W)} 万，${R.W >= R.sis ? '赢了' : '输给了'}只买指数的林姐。\n结局：${v[0]}`, url = 'https://stardatacraft.github.io/changpo/';
-  try { if (navigator.share) return await navigator.share({ title: '长坡', text: t, url }); await navigator.clipboard.writeText(t + '\n' + url); toast('已经复制，可以去粘贴了'); } catch (e) { if (e.name !== 'AbortError') toast('没能复制，请截图分享'); }
-}
+function freeChart() { const h = G.s.hist, mx = Math.max(...h.flatMap(p => [p.p, p.o])) * 1.08, X = cx, Y = cy; cx = i => 40 + i * (CW - 84) / Math.max(1, h.length - 1); cy = v => CH - 24 - Math.max(0, v) / mx * (CH - 38); const fy = G.s.freeYear, s = `<svg class="chart" viewBox="0 0 ${CW} ${CH}" role="img" aria-label="每年的资产收入和开销，单位万">${axis(mx, 0, 40, CW - 44)}<path d="${path(h, p => p.o)}" fill="none" stroke="#182D3B" stroke-width="1.8"/><path d="${path(h, p => p.p)}" fill="none" stroke="#C08E45" stroke-width="2.6" stroke-linejoin="round"/>${fy && h[fy - 1] ? `<path d="M${cx(fy - 1)} ${cy(h[fy - 1].p)}V${CH - 24}" stroke="#C08E45" stroke-width=".9" stroke-dasharray="3 3"/><circle cx="${cx(fy - 1)}" cy="${cy(h[fy - 1].p)}" r="4.200" fill="#C08E45"/><text class="lab" x="${cx(fy - 1)}" y="${cy(h[fy - 1].p) - 10}" text-anchor="${fy > 15 ? 'end' : 'middle'}">${AGE0 + fy - 1} 岁</text>` : ''}${ends([['o', '', '开销'], ['p', '', '资产']], h)}<text x="40" y="${CH - 5}">30 岁</text><text x="${cx(h.length - 1)}" y="${CH - 5}" text-anchor="end">${AGE0 + h.length - 1} 岁</text></svg>`; cx = X; cy = Y; return s; }
+function tip(e) { const b = $('#lc').getBoundingClientRect(), h = G.s.hist, x = (e.clientX - b.left) / b.width * CW, i = Math.max(0, Math.min(h.length - 1, Math.round((x - 40) / ((CW - 84) / Math.max(1, h.length - 1))))), p = h[i]; $('#cur').setAttribute('d', `M${cx(i)} 8V${CH - 24}`); $('#tip').textContent = `${AGE0 + p.y - 1} 岁：你 ${f(p.w)}，林姐 ${f(p.sis)}，老周 ${f(p.zhou)}（万）`; }
+async function share() { const v = verdict(R), j = JOBS.find(x => x.id === G.s.job), t = `我在《长坡》里从三十岁滚到五十岁。\n${j.n}，${R.free ? `${AGE0 + R.free - 1} 岁走出轮子` : '还没走出轮子'}，净资产 ${f(R.W)} 万，${R.W >= R.sis ? '赢了' : '输给了'}只买指数的林姐。\n结局：${v[0]}`, url = 'https://stardatacraft.github.io/changpo/'; try { if (navigator.share) return await navigator.share({ title: '长坡', text: t, url }); await navigator.clipboard.writeText(t + '\n' + url); toast('已经复制，可以去粘贴了'); } catch (e) { if (e.name !== 'AbortError') toast('没能复制，请截图分享'); } }
 
 // —— 动作 ——
-const A = {
-  new() { if (store.get('run') && !U && !confirmNew) { confirmNew = 1; return sheet('重新开一局', '<p>现在这一局会被覆盖。</p><div class="acts"><button class="btn" data-a="new">重新开始</button><button class="btn alt" data-a="close">先不要</button></div>'); } confirmNew = 0; dlg.close(); setupJob(); },
-  resume() { try { const o = JSON.parse(store.get('run')); G = Game.load(o.g); U = o.u; U.moved = 0; U.fresh = 0; frame(); render(); if (U.phase === 'card') armRush(); } catch { store.set('run', null); cover(); toast('这一局没能读出来，请重新开始'); } },
-  job(v) { pickJob = v; setupDream(); }, dream(v) { start(v); }, home() { cover(); },
-  next: advance, how, quarrel, about, ledger, market, codex() { codexSheet(); }, model(v) { codexSheet(v); }, close() { confirmNew = 0; dlg.close(); }, share,
-  mute() { store.set('mute', mute() ? null : '1'); how(); },
-  ask(v) { const y = scrollY; if (G.ask(G.queue[U.i], v)) { U.last = v; snd('ask'); render(false); scrollTo(0, y); $('.ans.new')?.scrollIntoView({ block: 'nearest' }); } },
-  buy() { buySheet(); },
-  dobuy(v, b) { const c = G.queue[U.i], gap = +b.dataset.gap || 0; if (gap) G.sellFund(gap + 0.001); const loan = v === 'loan', r = G.buy(c, loan || v === 'cash' ? { loan } : { frac: +v }); if (!r) return toast('现金不够'); dlg.close(); const t = G.terms(c); U.r = { type: 'buy', id: c.id, txt: t.flex ? `你投了 ${f(r.pay)} 万。票上多了一个孔。它会怎样，要过几年才知道。` : `你付了 ${f(r.pay)} 万${r.h.loan ? `，借了 ${f(r.h.loan)} 万` : ''}。票上多了一个孔。它会怎样，要过几年才知道。` }; U.phase = 'out'; U.fresh = 1; snd('punch'); render(); U.fresh = 0; persist(); },
-  pass(_, __, hard) { const c = G.queue[U.i], r = G.pass(c, hard); U.r = { type: 'pass', id: c.id, txt: hard ? `你把它放进了“太难了”那一堆。${G.s.circle.includes(G.terms(c).d.s) ? '' : `以后学「${G.terms(c).d.s}」这一行，会省一点力。`}` : '你说了不。孔还在，钱也还在。' }; U.phase = 'out'; render(); },
-  hard() { A.pass(null, null, true); },
-  choose(v) { const c = G.queue[U.i], r = G.choose(c, +v); U.r = { type: 'life', id: c.id, i: +v, txt: r.txt, news: r.news }; U.phase = 'out'; render(); },
-  stay() { advance(); }, quit() { G.quitJob(); G.s.energy += 2; G.s.energyMax = G.s.energy; advance(); }, quit2() { G.quitJob(); dlg.close(); toast('你交了辞职信。明年起每年多两点精力'); render(false); },
-  side() { const a = G.sidejob(); toast(`到账 ${f(a)} 万`); render(false); },
-  study(v) { if (G.study(v)) { toast(`你弄懂了「${v}」这一行`); render(false); } },
-  sell(v) { const h = G.s.holds.find(x => x.hid === +v); G.sell(+v); after(`卖掉了「${h.n}」`); }, payloan(v) { const a = G.payLoan(+v); after(`还了 ${f(a)} 万`); }, paydebt() { const a = G.payDebt(); after(`还了 ${f(a)} 万`); },
-  dodream() { if (G.doDream()) { snd('free'); after('去做吧。回来的时候，雪球还在滚'); } },
-  fbuy(v) { const a = G.buyFund(+v); after(`买进 ${f(a)} 万`, market); }, fsell(v) { const a = G.sellFund(+v); after(`卖出 ${f(a)} 万`, market); },
-  stop() { finish(); },
-};
 let confirmNew = 0;
+const A = {
+  new() { if (store.get('run') && !U && !confirmNew) { confirmNew = 1; return sheet('重新开一局', '<p>现在这一局会被覆盖。</p><div class="acts"><button class="btn" data-a="new">重新开始</button><button class="btn alt" data-a="close">先不要</button></div>'); } confirmNew = 0; if (dlg.open) dlg.close(); const e = document.body.dataset.v === 'end'; $('#pano')?.remove(); St.pause(false); if (e) St.toCover(true); setupJob(); },
+  resume() { try { const o = JSON.parse(store.get('run')); G = Game.load(o.g); G.s.seedKey ??= G.seed >>> 0; U = o.u; U.stage = null; U.fresh = 0; shown = {}; St.setWorld(G.seed >>> 0); frame(); render(); if (U.phase === 'card') armRush(); } catch (e) { console.warn(e); store.set('run', null); cover(); toast('这一局没能读出来，请重新开始'); } },
+  job(v) { pickJob = v; setupDream(); }, dream(v) { shown = {}; start(v); }, home() { St.pause(false); cover(); }, down() { $('.rep').scrollIntoView({ behavior: St.reduced() ? 'auto' : 'smooth' }); },
+  next: advance, how, quarrel, about, ledger, market, codex() { codexSheet(); }, model(v) { codexSheet(v); }, term, unpop() { $('.pop')?.remove(); }, close() { confirmNew = 0; dlg.close(); }, share, poster: makePoster, async sendposter() { try { await navigator.share({ files: [makePoster.file], title: '长坡' }); } catch { /* 取消了 */ } },
+  mute() { store.set('mute', mute() ? null : '1'); how(); }, teach() { store.set('teach', teach() ? '0' : null); how(); }, retell() { told = []; store.set('told', null); toast('好，下次遇到时会再讲一遍'); },
+  ask(v) { const box = wide() ? $('.sheet') : document.scrollingElement, y = box.scrollTop; if (G.ask(G.queue[U.i], v)) { const q = G.s.lessons.q ??= {}; q[v] = (q[v] || 0) + 1; U.last = v; U.les = null; snd('ask'); render(false); box.scrollTop = y; const n = $('.ans.new'); if (n) { const r = n.getBoundingClientRect(), lim = innerHeight - 96; if (r.bottom > lim) box.scrollTop += Math.min(r.bottom - lim, r.top - 90); } } },
+  buy: buySheet,
+  dobuy(v, b) { const c = G.queue[U.i], gap = +b.dataset.gap || 0; if (gap) G.sellFund(gap + .001); const loan = v === 'loan', r = G.buy(c, loan || v === 'cash' ? { loan } : { frac: +v }); if (!r) return toast('现金不够'); G.s.log.at(-1).q = Object.keys(c.asked); dlg.close(); const t = G.terms(c); U.r = { type: 'buy', id: c.id, txt: `${t.flex ? `你投了 ${f(r.pay)} 万` : `你付了 ${f(r.pay)} 万${r.h.loan ? `，借了 ${f(r.h.loan)} 万` : ''}`}。票上多了一个孔。它会怎样，要过几年才知道。` }; U.phase = 'out'; U.les = null; U.fresh = 1; snd('punch'); render(); U.fresh = 0; keep(); },
+  pass(_, __, hard) { const c = G.queue[U.i], t = G.terms(c); G.pass(c, hard); U.r = { type: 'pass', id: c.id, hard: !!hard, txt: hard ? `你把它放进了“太难了”那一堆。${G.s.circle.includes(t.d.s) ? '' : `以后学「${t.d.s}」这一行，会省一点力。`}` : '你说了不。孔还在，钱也还在。' }; U.phase = 'out'; U.les = null; render(); }, hard() { A.pass(null, null, true); },
+  choose(v) { const c = G.queue[U.i], r = G.choose(c, +v); U.r = { type: 'life', id: c.id, i: +v, txt: r.txt, news: r.news }; U.phase = 'out'; render(); }, stay() { advance(); }, quit() { G.quitJob(); G.s.energy += 2; G.s.energyMax = G.s.energy; advance(); }, quit2() { G.quitJob(); dlg.close(); toast('你交了辞职信。明年起每年多两点精力'); render(false); },
+  side() { const a = G.sidejob(); toast(`到账 ${f(a)} 万`); render(false); }, study(v) { if (G.study(v)) { toast(`你弄懂了「${v}」这一行`); render(false); } }, sell(v) { const h = G.s.holds.find(x => x.hid === +v); G.sell(+v); after(`卖掉了「${h.n}」`); }, payloan(v) { const a = G.payLoan(+v); after(`还了 ${f(a)} 万`); }, paydebt() { const a = G.payDebt(); after(`还了 ${f(a)} 万`); },
+  dodream() { if (G.doDream()) { snd('free'); after('去做吧。回来的时候，雪球还在滚'); } }, fbuy(v) { const a = G.buyFund(+v); after(`买进 ${f(a)} 万`, market); }, fsell(v) { const a = G.sellFund(+v); after(`卖出 ${f(a)} 万`, market); }, stop() { finish(); },
+};
 function after(msg, again = ledger) { const y = dlg.scrollTop, was = dlg.open; render(false); if (was) { again(); dlg.scrollTop = y; } toast(msg); }
-document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) A[b.dataset.a]?.(b.dataset.v, b); else if (e.target === dlg) A.close(); });
-window.__cp = { get G() { return G; }, get U() { return U; } };
-cover();
+document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) { if (b.dataset.a !== 'term') $('.pop')?.remove(); A[b.dataset.a]?.(b.dataset.v, b); } else if (e.target === dlg) A.close(); else if (!e.target.closest('.pop')) $('.pop')?.remove(); });
+addEventListener('keydown', e => { if (e.key === 'Escape') $('.pop')?.remove(); if (dlg.open || e.metaKey || e.ctrlKey || e.altKey || /^(TEXTAREA|INPUT|BUTTON|SUMMARY|A)$/.test(document.activeElement.tagName)) return; if (e.key === 'Enter') { const b = $('.main .stick .btn[data-a=next]'); if (b) { e.preventDefault(); b.click(); } } else if (/^[1-5]$/.test(e.key)) document.querySelectorAll('.main .ask, .main .opt')[e.key - 1]?.click(); });
+window.__cp = { get G() { return G; }, get U() { return U; }, St };
+St.onLayout(layout); const boot = St.initStage($('#scene')); cover(true); boot.catch(e => console.warn(e)).finally(() => document.body.classList.add('ready'));
