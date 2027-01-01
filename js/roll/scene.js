@@ -3,7 +3,7 @@ import { css, mix, lerp, clamp, smooth, lightAt } from '../art/tokens.js';
 import { initBackdrop, drawBackdrop } from '../art/backdrop.js';
 import { sprites, rng, hut, smoke } from '../art/flora.js';
 import { World, setSeg, drawFar, drawMid, drawNear, drawBall } from '../art/world.js';
-import { radius, YEAR, SPEED } from './sim.js?v=7';
+import { radius, YEAR, SPEED } from './sim.js?v=8';
 setSeg(YEAR);
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const GOLD = [214, 166, 96], RED = [185, 83, 67], PINE = [49, 89, 78], INK = [24, 45, 59], ROPE = [122, 84, 52];
@@ -58,7 +58,7 @@ export function draw(run, lead, o = {}) { // lead：离下一格模拟还有多�
   drawBall(c, bx, by, S.r, S.ang, L, { tan: run.z > 2 ? 0 : world.tan(cx), noShadow: run.z > 2 });
   { const n = run.m.lived.length + run.m.wish; if (n && !o.demo) for (let i = 0; i < Math.min(n, 24); i++) { const a = i * 2.39996 + S.ang, d = S.r * .74 * Math.sqrt((i + .6) / Math.max(7, n)), px = bx + Math.cos(a) * d, py = by - S.r * .955 + Math.sin(a) * d, R = Math.max(5, S.r * .17), g = c.createRadialGradient(px, py, 0, px, py, R); g.addColorStop(0, css([255, 206, 104], 1)); g.addColorStop(.35, css([250, 196, 100], .62)); g.addColorStop(1, css([250, 196, 100], 0)); c.fillStyle = g; c.fillRect(px - R, py - R, R * 2, R * 2); } }
   if (run.loan > 0) { c.strokeStyle = css(ROPE); c.lineWidth = 3.4; c.beginPath(); c.ellipse(bx, by - S.r * .95, S.r * 1.08, S.r * .42, -.3, 0, 7); c.stroke(); c.beginPath(); c.ellipse(bx, by - S.r * .95, S.r * 1.05, S.r * .36, .35, 0, 7); c.stroke(); }
-  if (cs.ring && !o.demo) { const R = Math.max(S.ringR, run.free ? 0 : S.r + 2); c.strokeStyle = css(run.free ? GOLD : mix(INK, GOLD, .55), run.free ? .9 : .8); c.lineWidth = run.free ? 3 : 2; c.setLineDash(run.free ? [] : [7, 7]); c.lineDashOffset = -S.time * 9; c.beginPath(); c.arc(bx, by - S.r * .955, run.free ? S.r + 7 : R, 0, 7); c.stroke(); c.setLineDash([]); }
+  if (run.showRing && !o.demo) { const R = Math.max(S.ringR, run.free ? 0 : S.r + 2); c.strokeStyle = css(run.free ? GOLD : mix(INK, GOLD, .55), run.free ? .9 : .8); c.lineWidth = run.free ? 3 : 2; c.setLineDash(run.free ? [] : [7, 7]); c.lineDashOffset = -S.time * 9; c.beginPath(); c.arc(bx, by - S.r * .955, run.free ? S.r + 7 : R, 0, 7); c.stroke(); c.setLineDash([]); }
   for (const p of S.parts) { c.globalAlpha = Math.min(1, (1 - p.l / p.m) * 1.6); c.fillStyle = css(p.c || mix([255, 255, 255], L.near, .25)); c.beginPath(); c.arc(p.x - cx + v.bx, sy(p.y), p.r, 0, 7); c.fill(); } c.globalAlpha = 1; snow(uw, uh, L, 1);
   if (S.storm > .05) { const f = c.createLinearGradient(bx + uw * .12, 0, uw, 0); f.addColorStop(0, css(L.haze, 0)); f.addColorStop(1, css(mix(L.haze, [255, 255, 255], .25), .78 * S.storm)); c.fillStyle = f; c.fillRect(0, 0, uw, uh); }
   // —— 字：按屏幕像素画，任何缩放下都清楚

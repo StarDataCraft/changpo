@@ -1,6 +1,7 @@
 // 另一个你：从手法里学出一套打法，再让他去滚别的坡。全部在本机完成，不上传。
 // 记录的是“什么价、什么天气、手里有多少钱、前面有没有坑”的时候，你按没按。
-import { Run, DT, SPEED, rng } from './sim.js?v=7';
+import { vals, broke } from './values.js?v=8';
+import { Run, DT, SPEED, rng } from './sim.js?v=8';
 const NP = 8, NR = 3, NS = 4, N = NP * NR * NS, VIS = 760;
 export const blank = () => ({ h: Array(N).fill(0), t: Array(N).fill(0), e: { tempt: [0, 0], rush: [0, 0], loan: [0, 0], moment: [0, 0], skill: [0, 0], wish: [0, 0], book: [0, 0], fee: [0, 0] }, c: { good: 0, trap: 0, none: 0 }, n: 0 });
 const pb = p => Math.max(0, Math.min(NP - 1, Math.floor((p - .5) / .125))), rb = M => M < .74 ? 0 : M > 1.3 ? 2 : 1;
@@ -25,6 +26,8 @@ export function fit(log) {
 }
 // —— 可以替他改掉的习惯
 export const HABITS = [
+  { id: 'days', n: '金色的日子，接得住就过', did: '手里留一点钱，跳起来接日子', ghost: '会过日子的你', need: c => c.mix.moment > 0 },
+  { id: 'cushion', n: '手里永远留两个月的开销', did: '现金剩得不多了，就松手', ghost: '手里有底的你', need: c => c.years > 12 },
   { id: 'reserve', n: '过坑的钱，先留出来', did: '看到前面有坑，钱不够就松手', ghost: '留足钱的你', need: c => c.mix.pit > 0 },
   { id: 'ice', n: '蓝冰上，一分不投', did: '踩在蓝冰上就松手', ghost: '不追高的你', need: () => 1 },
   { id: 'deep', n: '钱攒着，等最厚的雪', did: '只在镶金边最粗的地方按', ghost: '更有耐心的你', need: () => 1 },
@@ -38,13 +41,13 @@ export class Twin {
   constructor(run, b, h, seed) { this.run = run; this.b = b; this.h = h; this.r = rng(seed * 131 + 77); this.tgt = null; this.will = 0; this.on = false; this.t = 0; }
   act(dt) {
     const r = this.run, b = this.b, h = this.h, q = this.r; while (r.stop) { const s = r.stop, good = s.cards.findIndex(({ c }) => (c.kind === 'cash' && c.g > 0) || (c.kind !== 'trap' && c.kind !== 'lot' && c.kind !== 'cash')), goods = s.cards.map((c, i) => i).filter(i => { const c = s.cards[i].c; return !(c.kind === 'trap' || c.kind === 'lot' || (c.kind === 'cash' && c.g < 0)); }), bads = s.cards.map((c, i) => i).filter(i => !goods.includes(i)), u = q(); const trap = h === 'look' ? b.trap * .12 : b.trap; if (u < trap && bads.length) r.choose(bads[Math.floor(q() * bads.length)]); else if (u < trap + b.none || good < 0) r.choose(null); else r.choose(goods[Math.floor(q() * goods.length)]); }
-    const o = soon(r, 98); let hop = false; if (r.exit > 0 && !r.hop) { if (!this.ex) { this.ex = 1; this.jump = q() < (b.tempt + b.rush) / 2 * .9; } if (this.jump && r.exit < 1.25 - .35) hop = true; } else if (r.exit <= 0) this.ex = 0; if (o && o !== this.tgt) { this.tgt = o; let p = o.v2 ? b.rush : b[o.k]; if (o.k === 'tempt' && h === 'dodge') p = Math.max(p, .95); if (o.k === 'loan' && h === 'rope') p = 0; if (o.k === 'skill' && h === 'skill') p = Math.max(p, .95); this.will = q() < p; if (!this.will && o.k === 'tempt') this.will = 0; } if (o && this.will && !r.hop) hop = true;
+    const o = soon(r, 98); let hop = false; if (r.exit > 0 && !r.hop) { if (!this.ex) { this.ex = 1; this.jump = q() < (b.tempt + b.rush) / 2 * .9; } if (this.jump && r.exit < 1.25 - .35) hop = true; } else if (r.exit <= 0) this.ex = 0; if (o && o !== this.tgt) { this.tgt = o; let p = o.v2 ? b.rush : b[o.k]; if (o.k === 'tempt' && h === 'dodge') p = Math.max(p, .95); if (o.k === 'loan' && h === 'rope') p = 0; if (o.k === 'moment' && h === 'days') p = Math.max(p, .95); if (o.k === 'skill' && h === 'skill') p = Math.max(p, .95); this.will = q() < p; if (!this.will && o.k === 'tempt') this.will = 0; } if (o && this.will && !r.hop) hop = true;
     this.t -= dt; if (this.t <= 0) { this.t = .16 + q() * .16; const i = cell(r); this.on = q() < b.P[i] * (r.F.gauge && r.macro(r.x) > 1.25 ? .45 : 1); }
-    let on = this.on; if (r.F.iceLock && r.price(r.x) > 1.02) on = false; if (on && h) { const p = r.price(r.x); if (h === 'ice' && p > 1.02) on = false; if (h === 'deep' && p > (r.macro(r.x) < .74 ? .7 : .82)) on = false; if (h === 'reserve') { const pit = pitAhead(r); if (r.C < (pit ? r.cost(pit) * 1.03 : r.expense * .3)) on = false; } if (h === 'skill' && r.C < r.expense * .16) on = false; }
+    let on = this.on; if (r.F.iceLock && r.price(r.x) > 1.02) on = false; if (on && h) { const p = r.price(r.x); if (h === 'ice' && p > 1.02) on = false; if (h === 'deep' && p > (r.macro(r.x) < .74 ? .7 : .82)) on = false; if (h === 'reserve') { const pit = pitAhead(r); if (r.C < (pit ? r.cost(pit) * 1.03 : r.expense * .3)) on = false; } if (h === 'skill' && r.C < r.expense * .16) on = false; if (h === 'days' && r.C < r.expense * .17) on = false; if (h === 'cushion') { const pit = pitAhead(r); if (r.C < r.expense * .18 + (pit ? r.cost(pit) : 0)) on = false; } }
     if (soon(r, 120)) on = false; r.step(on, hop, dt);
   }
 }
 const FAST = 1 / 24;
 // 滚完一辈子，返回要紧的几个数
-export function life(course, job, b, h, seed, sch) { const r = new Run(course, seed, job, sch), t = new Twin(r, b, h, seed); let n = 0; while (!r.over && n++ < 9000) { t.act(FAST); r.ev.length = 0; } return { w: r.worth(), free: r.free || 0, lived: r.m.lived.length + r.m.wish, off: r.m.off, called: r.m.called }; }
+export function life(course, job, b, h, seed, sch, goal) { const r = new Run(course, seed, job, sch, goal), t = new Twin(r, b, h, seed); let n = 0; while (!r.over && n++ < 9000) { t.act(FAST); r.ev.length = 0; } return { w: r.worth(), free: r.free || 0, lived: r.m.lived.length + r.m.wish, off: r.m.off, called: r.m.called, v: vals(r), b: broke(r) }; }
 export const LIVE_DT = DT;
