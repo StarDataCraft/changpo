@@ -29,7 +29,7 @@
 
 ## 代码
 
-- `js/life/engine.js` 二十年的账；`cards.js` 七十一件事；`mirror.js` 从选择里学出你的倾向，再重过一千遍
+- `js/life/engine.js` 二十年的账；`cards.js` 一百零一件事。两边左右随机换位；每边都有代价；人会记得你做过的事；`mirror.js` 从选择里学出你的倾向，再重过一千遍；`keyDays` 把每一天的两条路都往后过几十遍，找出改变最多的那一天，可以回到那天重选
 - `js/life/room.js` 会变的家；`play.js` 界面；`life.css`
 - `js/art/` 窗外的雪山
 - `node tools/life-sim.mjs 500` 七种活法各过五百遍，看门槛合不合适、有没有抽不到的牌
