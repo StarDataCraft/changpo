@@ -1,5 +1,5 @@
 // 二十年的生活。没有比喻：钱是钱，照片是照片，账单是账单。单位：万元，全程按今天的钱算（已扣掉涨价）
-import { CARDS } from './cards.js?v=10';
+import { CARDS } from './cards.js?v=11';
 // 自己当老板以后，就不会再遇到的事
 const JOB = ['boss', 'hop', 'intern', 'cut', 'out', 'leave', 'young', 'three', 'lovejob', 'master', 'bonus', 'partner2'];
 const cl = (x, a, b) => Math.max(a, Math.min(b, x));

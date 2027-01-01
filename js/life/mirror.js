@@ -1,5 +1,5 @@
 // 从这个人的选择里学出他的倾向，再让“他”把二十年重过一千遍。全部在本机算
-import { Life, vals, from, replay } from './engine.js?v=10';
+import { Life, vals, from, replay } from './engine.js?v=11';
 export const GOALS = [
   { id: 'time', say: '不用定闹钟，今天做什么，自己说了算', n: '时间归自己', ok: 1, more: 1.5, cap: 2.8, f: v => `${Math.floor(v * 100 + 1e-6)}%`, unit: '资产带来的钱，够付开销的几成', need: '资产带来的钱，够付全部开销', hud: s => `不上班，也够付 ${Math.round(s.cover() * 100)}% 的开销` },
   { id: 'days', say: '该陪的人都陪到了，该过的日子都过了', n: '日子没错过', ok: 11, more: 15, cap: 21, f: v => `${Math.round(v)} 张`, unit: '墙上的照片', need: '墙上至少有十一张照片', hud: s => `墙上 ${s.photos.length} 张照片` },
@@ -16,8 +16,11 @@ export const HABITS = [
 ];
 const rnd = s => () => (s = (s * 48271) % 2147483647) / 2147483647;
 const roll = (th, s, u) => { const w = s.card.o.map(o => th[o.tag] ?? 1); u *= w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) { u -= w[i]; if (u <= 0) return i; } return w.length - 1; };
+// 换一条路，别的什么也跟着变了：往后的日子里，哪件事的次数变得最多（只是跟着变，不说它是原因）。第四项是“本来就是这件事”的牌，不重复说
+const did = (s, n, id, i) => s.log.some((l, k) => k > n && l.id === id && (i == null || l.i === i));
+const WHY = [['ai', 'AI 来的那年，丢了工作', (s, n) => did(s, n, 'ai')], ['left', '和阿和分开', s => s.flags.left, ['apart']], ['met', '身边有阿和', s => s.partner, ['meet']], ['kid', '有了小满', s => s.kid, ['kid']], ['ill', '累倒进医院', (s, n) => did(s, n, 'ill'), ['ill']], ['love', '做上了喜欢的事', s => s.love, ['lovejob', 'hobby2']], ['own', '有了自己的小买卖', s => s.own, ['hobby']], ['sold', '大跌那年全卖了', (s, n) => did(s, n, 'crash', 0), ['crash']], ['debt', '五十岁还欠着钱', s => s.debt > 1], ['three', '一周只上三天班', s => s.three, ['three']], ['house', '买了房子', s => s.house, ['house']]];
 // 从某一天接着过下去
-export function onward(th, snap, first, seed) { const s = from(snap), r = rnd(seed * 97 + 11); s.rs = (s.rs + seed * 2654435) >>> 0; s.choose(first); let k = 0; while (!s.over && k++ < 80) s.choose(roll(th, s, r())); return vals(s); }
+export function onward(th, snap, first, seed, ev) { const s = from(snap), r = rnd(seed * 97 + 11); s.rs = (s.rs + seed * 2654435) >>> 0; s.choose(first); let k = 0; while (!s.over && k++ < 80) s.choose(roll(th, s, r())); if (ev) for (const [k, , f] of WHY) ev[k] = (ev[k] || 0) + (f(s, snap.log.length) ? 1 : 0); return vals(s); }
 export function live(th, goal, seed) { const s = new Life(seed, goal), r = rnd(seed * 97 + 11); let k = 0; while (!s.over && k++ < 80) { s.choose(roll(th, s, r())); } return vals(s); }
 const sum = (a, g) => { const n = a.length || 1, w = a.filter(v => v >= g.ok).length / n, m = a.reduce((x, v) => x + Math.min(g.cap, Math.max(0, v)) / g.cap, 0) / n, b = [...a].sort((x, y) => x - y); return { p: w, m: b[b.length >> 1] || 0, s: w + .5 * m, c: .25 * w + m }; };
 // 分小块算，不卡画面
@@ -32,9 +35,9 @@ export async function thousand({ L, goal, mine, onDot, alive }) {
 // 关键的一天：每一天的两条路，都让“他”往后过几十遍，看哪一天把机会改得最多
 export async function keyDays({ L, s, goal, alive }) {
   const g = GOALS.find(q => q.id === goal), th = taste(L), A = []; let t = performance.now(); const rest = async () => { if (performance.now() - t > 12) { await new Promise(r => setTimeout(r, 6)); t = performance.now(); } return alive(); };
-  const run = async (snap, i, a, b) => { const v = []; for (let k = a; k <= b; k++) { v.push(onward(th, snap, i, k)[goal]); if (!await rest()) return null; } return sum(v, g); };
-  const now = new Life(s.seed, goal); for (let k = 0; k < s.log.length; k++) { const l = s.log[k]; if (now.card?.id !== l.id) return null; const me = now.card.ord.indexOf(l.i); if (!now.card.eve && l.a < 47) { const snap = structuredClone({ ...now }), ot = 1 - me, x = await run(snap, me, 1, 26), y = await run(snap, ot, 1, 26); if (!x || !y) return null; A.push({ k, age: l.a, who: now.card.who, text: now.card.text, did: now.card.o[me].t, not: now.card.o[ot].t, snap, me, ot, d: y.c - x.c }); } now.choose(me); }
-  const top = async (w, n) => { const C = A.filter(q => q.d * w > 0).sort((a, b) => (b.d - a.d) * w).slice(0, n); for (const q of C) { q.x = await run(q.snap, q.me, 101, 260); q.y = await run(q.snap, q.ot, 101, 260); if (!q.x || !q.y) return null; q.d = q.y.c - q.x.c; } return C.sort((a, b) => (b.d - a.d) * w).find(q => (q.y.p - q.x.p) * w >= .05); };
+  const run = async (snap, i, a, b) => { const v = [], ev = {}; for (let k = a; k <= b; k++) { v.push(onward(th, snap, i, k, ev)[goal]); if (!await rest()) return null; } return { ...sum(v, g), ev, n: v.length }; };
+  const now = new Life(s.seed, goal); for (let k = 0; k < s.log.length; k++) { const l = s.log[k]; if (now.card?.id !== l.id) return null; const me = now.card.ord.indexOf(l.i); if (!now.card.eve && l.a < 47) { const snap = structuredClone({ ...now }), ot = 1 - me, x = await run(snap, me, 1, 26), y = await run(snap, ot, 1, 26); if (!x || !y) return null; A.push({ k, id: l.id, age: l.a, who: now.card.who, text: now.card.text, did: now.card.o[me].t, not: now.card.o[ot].t, snap, me, ot, d: y.c - x.c }); } now.choose(me); }
+  const top = async (w, n) => { const C = A.filter(q => q.d * w > 0).sort((a, b) => (b.d - a.d) * w).slice(0, n); for (const q of C) { q.x = await run(q.snap, q.me, 101, 260); q.y = await run(q.snap, q.ot, 101, 260); if (!q.x || !q.y) return null; q.d = q.y.c - q.x.c; const W = WHY.filter(w => !w[3]?.includes(q.id)).map(w => [w[1], q.x.ev[w[0]] / q.x.n, q.y.ev[w[0]] / q.y.n]).sort((a, b) => Math.abs(b[2] - b[1]) - Math.abs(a[2] - a[1]))[0]; q.why = Math.abs(W[2] - W[1]) >= .15 ? W : null; } return C.sort((a, b) => (b.d - a.d) * w).find(q => (q.y.p - q.x.p) * w >= .05); };
   const lost = await top(1, 4), won = await top(-1, 3); return alive() ? { lost, won } : null;
 }
 export { replay };
