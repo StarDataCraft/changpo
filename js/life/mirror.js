@@ -1,9 +1,9 @@
 // 从这个人的选择里学出他的倾向，再让“他”把二十年重过一千遍。全部在本机算
-import { Life, vals, from, replay } from './engine.js?v=11';
+import { Life, vals, from, replay } from './engine.js?v=12';
 export const GOALS = [
   { id: 'time', say: '不用定闹钟，今天做什么，自己说了算', n: '时间归自己', ok: 1, more: 1.5, cap: 2.8, f: v => `${Math.floor(v * 100 + 1e-6)}%`, unit: '资产带来的钱，够付开销的几成', need: '资产带来的钱，够付全部开销', hud: s => `不上班，也够付 ${Math.round(s.cover() * 100)}% 的开销` },
-  { id: 'days', say: '该陪的人都陪到了，该过的日子都过了', n: '日子没错过', ok: 11, more: 15, cap: 21, f: v => `${Math.round(v)} 张`, unit: '墙上的照片', need: '墙上至少有十一张照片', hud: s => `墙上 ${s.photos.length} 张照片` },
-  { id: 'calm', say: '不管出什么事，心里都不慌', n: '睡得安稳', ok: 15, more: 18, cap: 20, f: v => `${Math.round(v)} 年`, unit: '睡得安稳的年数', need: '二十年里，至少十五年睡得安稳', hud: s => `睡得安稳 ${s.calm} 年` },
+  { id: 'days', say: '该陪的人都陪到了，该过的日子都过了', n: '日子没错过', ok: 8, more: 11, cap: 15, f: v => `${Math.round(v)} 张`, unit: '墙上的照片', need: '墙上至少有八张照片', hud: s => `墙上 ${s.photos.length} 张照片` },
+  { id: 'calm', say: '不管出什么事，心里都不慌', n: '睡得安稳', ok: 17, more: 19, cap: 20, f: v => `${Math.round(v)} 年`, unit: '睡得安稳的年数', need: '二十年里，至少十七年睡得安稳', hud: s => `睡得安稳 ${s.calm} 年` },
   { id: 'love', say: '在做自己喜欢的事，挣多挣少无所谓', n: '做喜欢的事', ok: 8, more: 13, cap: 20, f: v => `${Math.round(v)} 年`, unit: '做喜欢的事的年数', need: '至少八年，在做喜欢的事', hud: s => s.love ? `做喜欢的事 ${s.loveY} 年` : '还没做上喜欢的事' },
   { id: 'family', say: '爸妈和孩子，都不用为钱发愁', n: '家人有靠', ok: 22, more: 35, cap: 50, f: v => `${Math.floor(v + 1e-6)} 年`, unit: '留下的钱，够家人用几年', need: '留下的钱，够家人用二十二年', hud: s => `留下的钱，够家人用 ${Math.round(vals(s).family)} 年` },
 ];
@@ -20,8 +20,8 @@ const roll = (th, s, u) => { const w = s.card.o.map(o => th[o.tag] ?? 1); u *= w
 const did = (s, n, id, i) => s.log.some((l, k) => k > n && l.id === id && (i == null || l.i === i));
 const WHY = [['ai', 'AI 来的那年，丢了工作', (s, n) => did(s, n, 'ai')], ['left', '和阿和分开', s => s.flags.left, ['apart']], ['met', '身边有阿和', s => s.partner, ['meet']], ['kid', '有了小满', s => s.kid, ['kid']], ['ill', '累倒进医院', (s, n) => did(s, n, 'ill'), ['ill']], ['love', '做上了喜欢的事', s => s.love, ['lovejob', 'hobby2']], ['own', '有了自己的小买卖', s => s.own, ['hobby']], ['sold', '大跌那年全卖了', (s, n) => did(s, n, 'crash', 0), ['crash']], ['debt', '五十岁还欠着钱', s => s.debt > 1], ['three', '一周只上三天班', s => s.three, ['three']], ['house', '买了房子', s => s.house, ['house']]];
 // 从某一天接着过下去
-export function onward(th, snap, first, seed, ev) { const s = from(snap), r = rnd(seed * 97 + 11); s.rs = (s.rs + seed * 2654435) >>> 0; s.choose(first); let k = 0; while (!s.over && k++ < 80) s.choose(roll(th, s, r())); if (ev) for (const [k, , f] of WHY) ev[k] = (ev[k] || 0) + (f(s, snap.log.length) ? 1 : 0); return vals(s); }
-export function live(th, goal, seed) { const s = new Life(seed, goal), r = rnd(seed * 97 + 11); let k = 0; while (!s.over && k++ < 80) { s.choose(roll(th, s, r())); } return vals(s); }
+export function onward(th, snap, first, seed, ev, blind) { const s = from(snap), r = rnd(seed * 97 + 11); s.fast = 1; s.rs = (s.rs + seed * 2654435) >>> 0; if (blind) s.forget(); s.choose(first); let k = 0; while (!s.over && k++ < 80) s.choose(roll(th, s, r())); if (ev) for (const [k, , f] of WHY) ev[k] = (ev[k] || 0) + (f(s, snap.log.length) ? 1 : 0); return vals(s); }
+export function live(th, goal, seed) { const s = new Life(seed, goal, 1), r = rnd(seed * 97 + 11); let k = 0; while (!s.over && k++ < 80) { s.choose(roll(th, s, r())); } return vals(s); }
 const sum = (a, g) => { const n = a.length || 1, w = a.filter(v => v >= g.ok).length / n, m = a.reduce((x, v) => x + Math.min(g.cap, Math.max(0, v)) / g.cap, 0) / n, b = [...a].sort((x, y) => x - y); return { p: w, m: b[b.length >> 1] || 0, s: w + .5 * m, c: .25 * w + m }; };
 // 分小块算，不卡画面
 export async function thousand({ L, goal, mine, onDot, alive }) {
