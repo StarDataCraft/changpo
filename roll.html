@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>长坡旧版：滚雪球</title>
+<meta name="description" content="先说说你想要什么：时间归自己、日子没错过、睡得安稳、做喜欢的事，还是家人有靠。然后按住滚雪球，轻点跳过诱惑，两分钟滚完二十年。">
+<meta property="og:title" content="长坡：你想过什么样的日子">
+<meta property="og:description" content="两分钟滚完二十年，看看你的手，能不能把你带到想去的地方。">
+<meta property="og:image" content="https://stardatacraft.github.io/changpo/og.png">
+<meta property="og:url" content="https://stardatacraft.github.io/changpo/roll.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#8FAEBD">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preload" href="fonts/serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="art/massif.webp" as="image">
+<link rel="stylesheet" href="roll.css?v=8">
+<script type="module" src="js/roll/play.js?v=8"></script>
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+<section id="hud" hidden aria-label="你的状况"></section>
+<div id="ban" aria-live="polite"></div>
+<p id="keys" hidden><span><i></i>按住，投钱</span><span><i class="t"></i>轻点，跳</span></p>
+<div id="tip" role="status" hidden></div>
+<div id="ui"><p style="text-align:center;padding:44vh 20px 0">正在下雪……</p></div>
+<dialog id="dlg" aria-labelledby="dlgt"></dialog>
+<noscript><p style="padding:20px">请在浏览器设置里打开 JavaScript，再来玩。</p></noscript>
+</body>
+</html>

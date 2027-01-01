@@ -52,7 +52,7 @@ function cover(instant) {
   app.innerHTML = `<div class="cover"><div class="title"><p class="en" lang="en">The Long Slope</p><h1>长坡</h1><p class="lead">从三十岁滚到五十岁，一局大约二十分钟。让资产带来的钱，超过你每年的开销。</p>
 ${note ? `<p class="keep"><span>上一局的你说</span>${esc(note)}</p>` : ''}
 <div class="go">${at ? `<button class="btn" data-a="resume">接着走，第 ${at} 年</button><button class="txt" data-a="new">重新开一局</button>` : `<button class="btn" data-a="new">从坡顶出发</button>`}</div></div>
-<nav class="toc" aria-label="更多"><button data-a="roll"><span>回到滚雪球</span></button><button data-a="how"><span>怎么玩</span></button><button data-a="codex"><span>模型图鉴</span><i class="num">${codex.length} / ${IDS.length}</i></button><button data-a="quarrel"><span>三个人在哪里吵架</span></button><button data-a="about"><span>关于与出处</span></button></nav></div>`; scrollTo(0, 0);
+<nav class="toc" aria-label="更多"><button data-a="roll"><span>回到新版</span></button><button data-a="how"><span>怎么玩</span></button><button data-a="codex"><span>模型图鉴</span><i class="num">${codex.length} / ${IDS.length}</i></button><button data-a="quarrel"><span>三个人在哪里吵架</span></button><button data-a="about"><span>关于与出处</span></button></nav></div>`; scrollTo(0, 0);
 }
 let pickJob = null;
 const shell = html => { app.innerHTML = `<div class="game"><div class="window" aria-hidden="true"></div><div class="sheet">${html}</div></div>`; scrollTo(0, 0); };
