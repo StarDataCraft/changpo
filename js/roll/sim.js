@@ -1,0 +1,81 @@
+// 滚雪球的规则。纯逻辑，固定步长，同一颗种子永远是同一条坡。
+// 雪球 B：真实价值（万）。现金 C。按住 = 把现金按当时的雪厚换成雪球。
+import { CARDS, TEMPT, PITS } from './cards.js';
+export const SPEED = 285, YEAR = 1850, DT = 1 / 60;
+export const DIV = .04, GROW = .045, INFL = .03, LOANR = .08;
+export const rng = s => () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), sm = k => k * k * (3 - 2 * k);
+export const radius = w => clamp(19 + 11 * Math.log1p(Math.max(0, w) / 14) ** 1.06, 19, 86);
+
+export class Run {
+  constructor(course, seed, job) {
+    const r = this.r = rng(seed * 7919 + 13), c = this.c = course; this.seed = seed; this.job = job; this.age0 = c.age0 ?? 30; this.years = c.years; this.len = c.years * YEAR;
+    Object.assign(this, { x: 0, t: 0, z: 0, vz: 0, hop: false, B: c.B ?? 0, C: job.cash, salary: job.salary, expense: job.expense, hold: 0, slowed: 0, flows: [], growth: 0, guard: 0, glass: 2, loan: 0, over: false, free: null, stop: null, ev: [], busy: 0 });
+    this.m = { in: 0, got: 0, storm: 0, mania: 0, pits: 0, pitOk: 0, lost: 0, hits: 0, hops: 0, expAdd: 0, called: 0, cheapest: null, dearest: null, picks: [], grown: 0, hist: [[0, this.worth()]], bought: 0 };
+    this.cur = null; this.build(r, c);
+    const S = c.sis !== false; this.sis = { B: c.B ?? 0, C: job.cash, free: null }; this.zhou = { B: (c.B ?? 0) + 2, C: job.cash, loan: 0, busts: 0, exp: job.expense }; this.hasSis = S; this.hasZhou = c.zhou !== false;
+  }
+  build(r, c) {
+    // 行情：平静 → 狂热 → 风暴 → 复苏
+    const K = [[0, 1]]; let y = c.firstMania ?? 3.2 + r() * 1.2; while (c.weather && y < c.years) { K.push([y - .5, 1.02], [y + .3, 1.55 + r() * .2], [y + 1.25, 1.65 + r() * .2], [y + 1.5, .6], [y + 2.5, .5 + r() * .08], [y + 3.1, .85]); y += 5.4 + r() * 1.6; } K.push([99, 1]); this.K = K;
+    this.n1 = r() * 9; this.n2 = r() * 9; this.stops = (c.stops || []).map(y => ({ x: y * YEAR, done: false }));
+    // 坡上的东西
+    let bag = []; const pull = () => { if (!bag.length) bag = TEMPT.map(q => [r(), q]).sort((a, b) => a[0] - b[0]).map(a => a[1]); return bag.pop(); }; const O = []; let x = (c.first ?? .55) * YEAR, last = '', used = []; const W = c.mix;
+    while (x < this.len - YEAR * .35) {
+      const near = this.stops.some(s => Math.abs(s.x - x) < 420); const p = this.macro(x), storm = p < .72, mania = p > 1.35;
+      if (!near) { let k, u = r() * (W.tempt * (mania ? 1.5 : 1) + W.pit * (storm ? 2 : 1) + (W.book || 0) + (mania ? W.loan || 0 : 0)); k = (u -= W.tempt * (mania ? 1.5 : 1)) < 0 ? 'tempt' : (u -= W.pit * (storm ? 2 : 1)) < 0 ? 'pit' : (u -= W.book || 0) < 0 ? 'book' : 'loan'; if (k === last && r() < .45 && W.tempt && W.pit) k = k === 'pit' ? 'tempt' : 'pit';
+        if (k === 'tempt') { const q = pull(); O.push({ k, x, w: 42, h: 26, n: q[0], v: q[1] }); if (r() < (W.double || 0)) { const q2 = pull(); x += 250 + r() * 50; O.push({ k, x, w: 42, h: 26, n: q2[0], v: q2[1] }); } }
+        else if (k === 'pit') { const big = r() < .30 && x > YEAR * 2; let pool = PITS.filter(q => (q[1] > .4) === big && !used.includes(q[0])); if (!pool.length) { used = []; pool = PITS.filter(q => (q[1] > .4) === big); } const q = pool[Math.floor(r() * pool.length)]; used.push(q[0]); O.push({ k, x, w: 105 + q[1] * 110, n: q[0], v: q[1] * (.85 + r() * .3) }); }
+        else if (k === 'book') O.push({ k, x, w: 34, h: 34, up: 62 }); else O.push({ k, x, w: 40, h: 34, up: 62 }); last = k; }
+      x += YEAR * (storm ? .22 : mania ? .25 : .27) + r() * YEAR * (c.gap ?? .22);
+    }
+    this.O = O.filter(o => !this.stops.some(s => Math.abs(s.x - o.x) < 330)); this.i0 = 0;
+  }
+  macro(x) { const y = x / YEAR, K = this.K; let i = 0; while (i < K.length - 2 && y > K[i + 1][0]) i++; const a = K[i], b = K[i + 1]; return a[1] + (b[1] - a[1]) * sm(clamp((y - a[0]) / (b[0] - a[0]))); }
+  // 每一小段的雪厚不同：雪堆便宜，冰面贵
+  price(x) { const m = this.macro(x), a = this.c.local ?? .34, q = Math.sin(x / 205 + this.n1) * .62 + Math.sin(x / 118 + this.n2) * .38; return m * (1 + a * clamp(q * 1.35, -1, 1)); }
+  passive() { return this.B * DIV + this.flows.reduce((s, f) => s + f.v, 0) - this.loan * LOANR; }
+  need() { const f = this.flows.reduce((s, f) => s + f.v, 0) - this.loan * LOANR; return Math.max(0, (this.expense - f) / DIV); } // 雪球要多大才自由
+  worth() { return this.B + this.C - this.loan; }
+  income() { return this.salary - this.expense + this.passive(); }
+  age() { return this.age0 + this.x / YEAR; }
+  say(k, o = {}) { this.ev.push({ k, ...o }); }
+  // hold: 是否按住；hop: 这一帧要跳
+  step(hold, hop) {
+    if (this.over || this.stop) return; const c = this.c, dt = DT, dy = SPEED * dt / YEAR; this.t += dt; const x0 = this.x; this.x += SPEED * dt;
+    if (Math.floor(x0 / YEAR) !== Math.floor(this.x / YEAR) && this.x < this.len) this.say('year', { y: Math.floor(this.x / YEAR) });
+    // 跳
+    if (hop && !this.hop) { this.hop = true; this.vz = 400; this.m.hops++; this.say('hop'); } if (this.hop) { this.z += this.vz * dt; this.vz -= 1120 * dt; if (this.z <= 0) { this.z = 0; this.hop = false; this.say('land'); } }
+    // 一年里的钱
+    this.expense *= 1 + INFL * dy; this.salary *= 1 + INFL * dy; for (const f of this.flows) f.v *= 1 + f.g * dy; this.C += this.income() * dy; const gr = this.B * (GROW + this.growth) * dy; this.B += gr; this.m.grown += gr + Math.max(0, this.passive()) * dy;
+    if (this.C < 0) { const d = -this.C; this.C = 0; this.B = Math.max(0, this.B - d * 1.3); }
+    // 投
+    const p = this.price(this.x); this.p = p; this.holding = hold && !this.hop && this.C > .02;
+    if (this.holding) { const sp = Math.min(this.C, (3.2 + this.C * 2.1) * dt), g = sp / p; this.C -= sp; this.B += g; const m = this.m; m.in += sp; m.got += g; const M = this.macro(this.x); if (M < .72) m.storm += sp; if (M > 1.35) m.mania += sp; this.cur ??= { s: 0, g: 0 }; this.cur.s += sp; this.cur.g += g; this.hold += dt; } else { if (this.cur && this.cur.s > .25) { const q = { ...this.cur, r: this.cur.s / this.cur.g, age: this.age() }; this.m.bought++; if (q.s > 1) { if (!this.m.cheapest || q.r < this.m.cheapest.r) this.m.cheapest = q; if (!this.m.dearest || q.r > this.m.dearest.r) this.m.dearest = q; } this.say('bought', q); this.cur = null; } this.hold = 0; }
+    // 撞上什么
+    const rad = radius(this.B) * .5; for (let i = this.i0; i < this.O.length; i++) { const o = this.O[i]; if (o.x - o.w / 2 > this.x + 900) break; if (o.done) { if (o.x < this.x - 900 && i === this.i0) this.i0++; continue; }
+      if (o.k === 'tempt') { if (Math.abs(o.x - this.x) < o.w / 2 + rad * .35 && this.z < o.h) { o.done = o.hit = true; const a = this.job.expense * (1 + INFL) ** (this.x / YEAR) * o.v * .85; this.expense += a; this.m.hits++; this.m.expAdd += a; this.say('tempt', { n: o.n, a }); } else if (o.x + o.w / 2 + rad * .35 < this.x) { o.done = true; this.say('dodge', { n: o.n }); } }
+      else if (o.k === 'book' || o.k === 'loan') { const mid = this.z + radius(this.B); if (Math.abs(o.x - this.x) < 34 + rad * .5 && this.hop && this.z > 20) { o.done = o.hit = true; if (o.k === 'book') { this.glass += 1; this.say('book'); } else { const L = Math.max(4, this.B * .8); this.loan += L; this.B += L / this.macro(this.x); this.say('loan', { L }); } } else if (o.x < this.x - 60) o.done = true; void mid; }
+      else if (this.x >= o.x - o.w / 2) { o.done = true; const cost = o.cost ?? this.cost(o); this.m.pits++; const full = Math.max(1.2, this.job.expense * (1 + INFL) ** (this.x / YEAR) * o.v), mm = this.macro(this.x); for (const a of [this.sis, this.zhou]) { a.C -= full; if (a.C < 0) { a.B = Math.max(0, a.B + a.C * 1.2 / Math.min(1, mm * 1.2)); a.C = 0; } } if (this.C >= cost) { this.C -= cost; o.ok = true; this.m.pitOk++; this.say('bridge', { n: o.n, cost }); } else { const short = cost - this.C, lost = Math.min(this.B, short * 1.3 / Math.min(1, this.macro(this.x) * 1.2)); this.C = 0; this.B -= lost; this.m.lost += lost; o.fell = true; this.say('fall', { n: o.n, cost, short, lost }); } } }
+    // 生意出事
+    for (const f of this.flows) if (f.die && this.x > f.die) { f.v = 0; f.die = 0; f.dead = true; this.say('dead', { n: f.n, t: f.end, id: f.id }); } for (const l of this.lots || []) if (!l.done && this.x > l.at) { l.done = true; if (l.win) { this.C += l.cost * l.x; this.say('win', { t: l.card.win, a: l.cost * l.x }); } else this.say('dead', { n: l.card.n, t: l.card.lose, id: l.card.id }); }
+    // 借钱的人，在风暴里会被追债
+    const M = this.macro(this.x); if (this.loan > 0 && this.B * M < this.loan * 1.3) { const sell = Math.min(this.B, this.loan / M); this.B -= sell; this.m.called += sell; this.loan = 0; this.say('call', { sell }); }
+    this.rivals(dy, M); if (!this.free && this.x > YEAR * .6 && this.passive() >= this.expense) { this.free = this.age(); this.say('free', { age: this.free }); }
+    if (Math.floor(x0 / YEAR * 4) !== Math.floor(this.x / YEAR * 4)) this.m.hist.push([this.x / YEAR, this.worth(), this.sis.B + this.sis.C, this.zhou.B + this.zhou.C - this.zhou.loan, M]);
+    for (const s of this.stops) if (!s.done && this.x >= s.x) { s.done = true; this.open(); } if (this.x >= this.len) { this.over = true; this.m.hist.push([this.years, this.worth(), this.sis.B + this.sis.C, this.zhou.B + this.zhou.C - this.zhou.loan, M]); this.say('end'); }
+  }
+  cost(o) { return o.cost = Math.max(1.2, this.expense * o.v) * (this.guard ? .4 : 1); }
+  rivals(dy, M) {
+    const j = this.job, f = (1 + INFL) ** (this.x / YEAR), a = this.sis, z = this.zhou; a.C += (j.salary * f - j.expense * f + a.B * DIV) * dy; const k = Math.max(0, a.C - j.expense * f * .3) * Math.min(1, dy * 9); a.C -= k; a.B = a.B * (1 + GROW * dy) + k / M; if (!a.free && a.B * DIV >= j.expense * f) a.free = this.age();
+    if (!this.hasZhou) return; z.exp *= 1 + (INFL + .012) * dy; z.C += (j.salary * f - z.exp + z.B * DIV - z.loan * LOANR) * dy; const q = Math.max(0, z.C) * Math.min(1, dy * 12); z.C -= q; z.B = z.B * (1 + GROW * dy) + q / M; if (M > 1.3 && !z.loan && z.B > 4) { z.loan = z.B * 1.1; z.B += z.loan / M; this.say('zhou', { t: 'loan' }); } if (z.loan && z.B * M < z.loan * 1.3) { const s = Math.min(z.B, z.loan / M); z.B -= s; z.loan = 0; z.busts++; this.say('zhou', { t: 'bust' }); }
+  }
+  // 岔路口
+  open() { const r = this.r, got = this.m.picks.map(p => p.id), pool = CARDS.filter(c => !got.includes(c.id) && !(this.shown || []).includes(c.id)); const take = f => { const a = pool.filter(f); const c = a[Math.floor(r() * a.length)]; if (c) pool.splice(pool.indexOf(c), 1); return c; }; const n = this.stops.filter(s => s.done).length; let cs = [take(c => c.kind === 'cash' && c.real >= 9 && (c.g ?? 0) > 0), take(c => c.kind === 'trap' || (c.kind === 'cash' && c.g < 0)), take(c => n % 2 ? c.kind === 'grow' : c.kind === 'guard' || c.kind === 'lot' || c.kind === 'grow')].filter(Boolean); cs = cs.map(c => [r(), c]).sort((a, b) => a[0] - b[0]).map(a => a[1]); this.shown = [...(this.shown || []), ...cs.map(c => c.id)]; const W = Math.max(4, this.worth()); this.stop = { glass: this.glass, cards: cs.map(c => ({ c, seen: false, cost: W * ({ grow: .16, guard: .06, lot: .15 }[c.kind] ?? .26) })) }; this.say('stop'); }
+  peek(i) { const s = this.stop; if (!s || s.glass < 1 || s.cards[i].seen) return false; s.glass--; s.cards[i].seen = true; return true; }
+  choose(i) {
+    const s = this.stop; if (!s) return; this.stop = null; if (i == null) { this.m.picks.push({ id: null, seen: 0, from: s.cards.map(q => q.c.id) }); return null; } const { c, cost, seen } = s.cards[i]; const fromC = Math.min(this.C, cost); this.C -= fromC; this.B = Math.max(0, this.B - (cost - fromC)); const at = this.x;
+    if (c.kind === 'cash' || c.kind === 'trap') this.flows.push({ id: c.id, n: c.n, v: cost * c.real / 100, g: (c.g || 0) / 100, die: c.die ? at + (c.die[0] + this.r() * (c.die[1] - c.die[0])) * YEAR : 0, end: c.end }); if (c.kind === 'grow') this.growth += c.grow / 100; if (c.id === 'insure') this.guard = 1; if (c.id === 'read') this.glass += 2; if (c.kind === 'lot') (this.lots ??= []).push({ card: c, cost, x: c.x, win: this.r() < c.p, at: at + (.7 + this.r()) * YEAR });
+    this.m.picks.push({ id: c.id, kind: c.kind, seen, cost, age: this.age() }); return { c, cost };
+  }
+}

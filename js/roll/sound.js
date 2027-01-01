@@ -1,0 +1,21 @@
+// 声音全部现场合成，不下载任何音频
+let A = null, out, noise, rollG, rollF, windG, windF, on = true;
+export const setSound = v => { on = v; if (out) out.gain.setTargetAtTime(v ? .8 : 0, A.currentTime, .05); };
+export function wake() {
+  if (A) { if (A.state === 'suspended') A.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; try { A = new C(); } catch { return; }
+  out = A.createGain(); out.gain.value = on ? .8 : 0; const cp = A.createDynamicsCompressor(); out.connect(cp); cp.connect(A.destination); const b = A.createBuffer(1, A.sampleRate * 2, A.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; l = l * .82 + w * .18; d[i] = l * 2.2 + w * .12; } noise = b;
+  const loop = (type, f, q) => { const s = A.createBufferSource(); s.buffer = b; s.loop = true; const fl = A.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = A.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(out); s.start(); return [g, fl]; }; [rollG, rollF] = loop('bandpass', 420, .7);[windG, windF] = loop('bandpass', 700, 1.6);
+}
+// 每帧：rolling 贴地 / dig 正在投 / cheap 0..1 / storm 0..1
+export function bed(rolling, dig, cheap, storm, t) { if (!A) return; const n = A.currentTime; rollG.gain.setTargetAtTime(rolling ? (dig ? .34 + cheap * .22 : .07) : 0, n, .04); rollF.frequency.setTargetAtTime(dig ? 900 - cheap * 560 : 300, n, .06); windG.gain.setTargetAtTime(storm * .22 * (1 + .4 * Math.sin(t * 1.3)), n, .3); windF.frequency.setTargetAtTime(560 + 260 * Math.sin(t * .7), n, .3); }
+export function hush() { if (A) { rollG.gain.setTargetAtTime(0, A.currentTime, .08); windG.gain.setTargetAtTime(0, A.currentTime, .3); } }
+function tone(f, d, v, type = 'triangle', at = 0, to) { if (!A || !on) return; const n = A.currentTime + at, o = A.createOscillator(), g = A.createGain(); o.type = type; o.frequency.setValueAtTime(f, n); if (to) o.frequency.exponentialRampToValueAtTime(to, n + d); g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(v, n + .008); g.gain.exponentialRampToValueAtTime(.0008, n + d); o.connect(g); g.connect(out); o.start(n); o.stop(n + d + .05); }
+function puff(f, d, v, at = 0, type = 'lowpass') { if (!A || !on) return; const n = A.currentTime + at, s = A.createBufferSource(), fl = A.createBiquadFilter(), g = A.createGain(); s.buffer = noise; fl.type = type; fl.frequency.setValueAtTime(f, n); fl.frequency.exponentialRampToValueAtTime(Math.max(60, f * .3), n + d); g.gain.setValueAtTime(v, n); g.gain.exponentialRampToValueAtTime(.0008, n + d); s.connect(fl); fl.connect(g); g.connect(out); s.start(n, Math.random()); s.stop(n + d + .05); }
+const P = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24], note = i => 293.66 * 2 ** (P[Math.min(P.length - 1, i)] / 12);
+export const fx = {
+  tick(i) { tone(note(i), .32, .11); tone(note(i) * 2, .2, .03, 'sine'); }, hop() { tone(300, .16, .10, 'sine', 0, 620); puff(2400, .16, .10, 0, 'bandpass'); }, land() { puff(520, .18, .42); },
+  cheap() { [3, 5, 7].forEach((n, i) => tone(note(n), .5, .09, 'triangle', i * .06)); }, dear() { tone(196, .28, .10, 'triangle', 0, 165); }, dodge() { tone(note(4), .12, .05, 'sine'); },
+  tempt() { tone(233, .2, .15, 'square', 0, 155); tone(155, .3, .08, 'square', .14, 116); puff(900, .2, .3); }, bridge() { for (let i = 0; i < 4; i++) puff(1500 - i * 130, .07, .4, i * .055, 'bandpass'); tone(note(2), .4, .08, 'triangle', .2); },
+  fall() { puff(700, .7, 1.1); tone(98, .6, .32, 'sine', 0, 42); for (let i = 0; i < 5; i++) puff(2200, .09, .4, .05 + i * .07, 'bandpass'); }, book() { [5, 7, 8].forEach((n, i) => tone(note(n), .4, .08, 'sine', i * .05)); }, loan() { tone(147, .5, .2, 'sawtooth', 0, 440); puff(1800, .4, .3, 0, 'bandpass'); },
+  free() { [0, 3, 5, 7, 8, 10].forEach((n, i) => { tone(note(n), 2.4, .11, 'sine', i * .13); tone(note(n) * 2.76, 1.1, .022, 'sine', i * .13); }); }, year() { tone(note(0) / 2, .7, .045, 'sine'); }, pass() { tone(note(5), .25, .08); tone(note(8), .4, .08, 'triangle', .09); }, stop() { tone(note(0), .7, .09); tone(note(3), .9, .07, 'triangle', .12); }, tap() { tone(note(6), .08, .05, 'sine'); }, end() { [7, 5, 3, 0].forEach((n, i) => tone(note(n), 1.4, .08, 'sine', i * .2)); },
+};

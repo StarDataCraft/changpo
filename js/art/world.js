@@ -1,7 +1,9 @@
 // 二十年的长坡。世界是一条连续的线：坡顶在左，每一年走一段。所有位置由存档的种子决定，同一局永远是同一座山。
 import { css, mix, clamp, lerp, smooth } from './tokens.js';
 import * as F from './flora.js';
-export const SEG = 640, H = 600, STEP = 4, X0 = -3200, X1 = 21.5 * SEG;
+export const H = 600, STEP = 4, X0 = -3200; export let SEG = 640; let X1 = 21.5 * SEG;
+// 滚雪球版的一年要走更长的路
+export const setSeg = v => { SEG = v; X1 = 21.5 * v; };
 export const yearX = y => (y - 1 + .35) * SEG, COVER_X = -1720;
 // 每一段路的坡度、起伏、近树密度、中景树密度
 const REG = [[.21, 9, .25, .1], [.20, 10, .3, .12], [.17, 14, .06, .1], [.16, 13, .05, .12], [.20, 9, .95, .9], [.21, 8, 1, 1], [.28, 20, .22, .35], [.27, 22, .2, .3], [.13, 6, .3, .4], [.10, 5, .35, .55], [.09, 4, .3, .5], [.17, 9, .5, .6], [.18, 9, .45, .6], [.19, 11, .75, .6], [.22, 8, .22, .35], [.21, 7, .2, .3], [.13, 7, .35, .45], [.12, 6, .35, .4], [.11, 7, .4, .35], [.08, 5, .3, .3], [.07, 4, .3, .3]];
@@ -10,7 +12,7 @@ export class World {
   constructor(seed = 20) {
     this.seed = seed >>> 0; const r = F.rng(this.seed * 31 + 7), n = Math.ceil((X1 - X0) / STEP) + 1; this.y = new Float32Array(n); const ph = Array.from({ length: 6 }, () => r() * 6.28); let y = 0, am = 9;
     for (let i = 0; i < n; i++) { const x = X0 + i * STEP; let tan; if (x < -260) tan = .47; else { const k = smooth(-260, 240, x), u = x / SEG, a = REG[clamp(Math.floor(u - .5), 0, 20)], b = REG[clamp(Math.floor(u + .5), 0, 20)], f = smooth(0, 1, u - .5 - Math.floor(u - .5)); tan = lerp(.47, lerp(a[0], b[0], f), k); am += ((x < 0 ? 7 : lerp(a[1], b[1], f)) - am) * .02; } y += tan * STEP; this.y[i] = y + am * (Math.sin(x / 211 + ph[0]) + .55 * Math.sin(x / 97 + ph[1]) + .22 * Math.sin(x / 41 + ph[2])) + (x > 0 ? .5 * Math.sin(x / 13 + ph[3]) : 0); }
-    this.ph = ph; this.gorge = [8.30 * SEG, 8.92 * SEG]; this.cells = new Map();
+    this.ph = ph; this.gorge = SEG > 1000 ? [-1e6, -1e6] : [8.30 * SEG, 8.92 * SEG]; this.cells = new Map();
     // 深谷两侧补平，桥面才接得上
   }
   at(x) { const u = clamp((x - X0) / STEP, 0, this.y.length - 2), i = u | 0; return this.y[i] + (this.y[i + 1] - this.y[i]) * (u - i); }
