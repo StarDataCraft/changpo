@@ -3,7 +3,7 @@ import { css, mix, lerp, clamp, smooth, lightAt } from '../art/tokens.js';
 import { initBackdrop, drawBackdrop } from '../art/backdrop.js';
 import { sprites, rng, hut, smoke } from '../art/flora.js';
 import { World, setSeg, drawFar, drawMid, drawNear, drawBall } from '../art/world.js';
-import { radius, YEAR, SPEED } from './sim.js?v=6';
+import { radius, YEAR, SPEED } from './sim.js?v=7';
 setSeg(YEAR);
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const GOLD = [214, 166, 96], RED = [185, 83, 67], PINE = [49, 89, 78], INK = [24, 45, 59], ROPE = [122, 84, 52];

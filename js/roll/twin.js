@@ -1,6 +1,6 @@
 // 另一个你：从手法里学出一套打法，再让他去滚别的坡。全部在本机完成，不上传。
 // 记录的是“什么价、什么天气、手里有多少钱、前面有没有坑”的时候，你按没按。
-import { Run, DT, SPEED, rng } from './sim.js?v=6';
+import { Run, DT, SPEED, rng } from './sim.js?v=7';
 const NP = 8, NR = 3, NS = 4, N = NP * NR * NS, VIS = 760;
 export const blank = () => ({ h: Array(N).fill(0), t: Array(N).fill(0), e: { tempt: [0, 0], rush: [0, 0], loan: [0, 0], moment: [0, 0], skill: [0, 0], wish: [0, 0], book: [0, 0], fee: [0, 0] }, c: { good: 0, trap: 0, none: 0 }, n: 0 });
 const pb = p => Math.max(0, Math.min(NP - 1, Math.floor((p - .5) / .125))), rb = M => M < .74 ? 0 : M > 1.3 ? 2 : 1;
@@ -21,7 +21,7 @@ export function fit(log) {
   const P = Array(N), g = [0, 0]; for (let i = 0; i < N; i++) { g[0] += log.h[i]; g[1] += log.t[i]; } const G = (g[0] + .2) / (g[1] + .6), by = Array.from({ length: NP }, () => [0, 0]), ps = {}; for (let R = 0; R < NR; R++) for (let p = 0; p < NP; p++) for (let s = 0; s < NS; s++) { const i = (R * NP + p) * NS + s; by[p][0] += log.h[i]; by[p][1] += log.t[i]; const q = ps[p + '_' + s] ??= [0, 0]; q[0] += log.h[i]; q[1] += log.t[i]; }
   const near = p => { let a = 0, b = 0; for (let j = 0; j < NP; j++) { const w = Math.exp(-((j - p) ** 2) / .8); a += by[j][0] * w; b += by[j][1] * w; } return (a + G * .25) / (b + .25); };
   for (let R = 0; R < NR; R++) for (let p = 0; p < NP; p++) { const n = near(p); for (let s = 0; s < NS; s++) { const i = (R * NP + p) * NS + s, q = ps[p + '_' + s], m = (q[0] + n * .4) / (q[1] + .4); P[i] = (log.h[i] + m * .5) / (log.t[i] + .5); } }
-  log.e.fee ??= [0, 0]; const rate = (k, d, w = 1.5) => (log.e[k][0] + d * w) / (log.e[k][1] + w), T = rate('tempt', .8), c = log.c, n = c.good + c.trap + c.none; return { P, tempt: T, rush: (log.e.rush[0] + T * 2) / (log.e.rush[1] + 2), loan: rate('loan', .25), moment: rate('moment', .6), skill: rate('skill', .55), wish: rate('wish', .75), book: rate('book', .6), fee: rate('fee', .2), trap: (c.trap + .25) / (n + 1), none: (c.none + .15) / (n + 1) };
+  log.e.fee ??= [0, 0]; const rate = (k, d, w = 1.5) => (log.e[k][0] + d * w) / (log.e[k][1] + w), T = rate('tempt', .8), c = log.c, n = c.good + c.trap + c.none; return { P, tempt: T, rush: (log.e.rush[0] + T * 2) / (log.e.rush[1] + 2), loan: rate('loan', .08), moment: rate('moment', .6), skill: rate('skill', .55), wish: rate('wish', .75), book: rate('book', .6), fee: rate('fee', .05), trap: (c.trap + .12) / (n + 1), none: (c.none + .15) / (n + 1) };
 }
 // —— 可以替他改掉的习惯
 export const HABITS = [

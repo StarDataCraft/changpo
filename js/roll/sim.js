@@ -1,7 +1,7 @@
 // 滚雪球的规则。纯逻辑，固定步长，同一颗种子永远是同一条坡。
 // 雪球 B：真实价值（万）。现金 C。按住 = 把现金按当时的雪厚换成雪球。
-import { CARDS, TEMPT, PITS, WISH, MOMENTS, SKILLS } from './cards.js?v=6';
-import { schoolF } from './schools.js?v=6';
+import { CARDS, TEMPT, PITS, WISH, MOMENTS, SKILLS } from './cards.js?v=7';
+import { schoolF } from './schools.js?v=7';
 const FEES = ['“专家”替你打理', '“智能理财”托管', '“私人财富管家”'];
 export const SPEED = 285, YEAR = 1850, DT = 1 / 60;
 export const DIV = .04, GROW = .045, INFL = .03, LOANR = .08;

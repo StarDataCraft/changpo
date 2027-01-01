@@ -1,4 +1,4 @@
-import { SCHOOLS } from './schools.js?v=6';
+import { SCHOOLS } from './schools.js?v=7';
 export const JOBS = [
   { id: 'teacher', ai: 0.5, n: '中学老师', salary: 15, expense: 9, cash: 5, d: '收入稳，花得少。最顺手的一局。' },
   { id: 'chef', ai: 0.25, n: '厨师', salary: 16.5, expense: 10.2, cash: 6, d: '存得慢一点，雪堆要看得更准。' },

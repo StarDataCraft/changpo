@@ -1,5 +1,5 @@
 // 用不同手法的机器人滚几百局：手法好坏必须拉得开差距，否则就不算游戏
-import { Run, YEAR, SPEED, radius } from '../js/roll/sim.js?v=6'; import { COURSES, JOBS } from '../js/roll/courses.js';
+import { Run, YEAR, SPEED, radius } from '../js/roll/sim.js?v=7'; import { COURSES, JOBS } from '../js/roll/courses.js';
 const N = +process.argv[2] || 200, rnd = s => () => (s = (s * 48271) % 2147483647) / 2147483647;
 const near = (r, k, a, b) => r.O.find(o => !o.done && k.includes(o.k) && o.x - r.x > a && o.x - r.x < b);
 const B = {

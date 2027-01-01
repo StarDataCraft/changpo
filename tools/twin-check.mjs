@@ -1,5 +1,5 @@
 // 像不像：让已知打法的机器人滚几局，学出“另一个他”，再各滚两百条新坡，看结果差多少
-import { Run, DT, SPEED } from '../js/roll/sim.js?v=6'; import { COURSES, JOBS } from '../js/roll/courses.js?v=6'; import { blank, watch, note, pick, merge, fit, life, HABITS, Twin } from '../js/roll/twin.js?v=6';
+import { Run, DT, SPEED } from '../js/roll/sim.js?v=7'; import { COURSES, JOBS } from '../js/roll/courses.js?v=7'; import { blank, watch, note, pick, merge, fit, life, HABITS, Twin } from '../js/roll/twin.js?v=7';
 const near = (r, k, d) => r.O.find(o => !o.done && k.includes(o.k) && o.x > r.x && (o.x - r.x) / (1 + (o.v2 || 0) / SPEED) < d), pit = r => r.O.find(o => !o.done && o.k === 'pit' && o.x > r.x && o.x - r.x < 560), rnd = s => () => (s = (s * 48271) % 2147483647) / 2147483647;
 export const BOTS = {
   刚学会: { hold: r => r.price(r.x - 30) < .95, hop: .72, loan: .2, good: .7, take: .5 }, 追高的: { hold: r => r.price(r.x) < (r.macro(r.x) > 1.3 ? 2 : .9), hop: .85, loan: .3, good: .6, take: .5 }, 爱借钱: { hold: r => r.price(r.x) < .95, hop: .9, loan: 1, good: .8, take: .6 },

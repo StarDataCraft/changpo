@@ -1,12 +1,12 @@
 // 界面与主循环。规则在 sim.js，画面在 scene.js
-import { Run, DT, SPEED, YEAR, radius } from './sim.js?v=6';
-import { COURSES, JOBS, daily } from './courses.js?v=6';
-import * as V from './scene.js?v=6';
-import { wake, bed, hush, fx, setSound } from './sound.js?v=6';
-import { blank, watch, note as jot, pick as jotPick, merge, fit, HABITS, Twin } from './twin.js?v=6';
-import { SCHOOLS, school } from './schools.js?v=6';
-import { THEORY, glyph } from './theory.js?v=6';
-import { dream, duel, panelHTML, habitOf } from './many.js?v=6';
+import { Run, DT, SPEED, YEAR, radius } from './sim.js?v=7';
+import { COURSES, JOBS, daily } from './courses.js?v=7';
+import * as V from './scene.js?v=7';
+import { wake, bed, hush, fx, setSound } from './sound.js?v=7';
+import { blank, watch, note as jot, pick as jotPick, merge, fit, HABITS, Twin } from './twin.js?v=7';
+import { SCHOOLS, school } from './schools.js?v=7';
+import { THEORY, glyph } from './theory.js?v=7';
+import { dream, duel, panelHTML, habitOf } from './many.js?v=7';
 import { plate } from '../art/illus.js';
 import { MODELS as OLD } from '../data.js';
 import { EXTRA, GROUPS as G0, modelPlate as plate0 } from '../codex.js';
@@ -130,7 +130,7 @@ function insights(r) { // 用这一局真实发生的数字说话，挑最要紧
   if (m.off > .2) add(5.5, 'noah', `浪来的时候，你有 ${Math.round(m.off * 12)} 个月没有工资`, '猜哪天下雨没有用，提前造好船才有用。手艺是一条船，手里的现金是另一条。'); else if (r.wave && r.skill >= 2) add(3.2, 'noah', '浪来的时候，你的船已经造好了', `你提前学了 ${r.skill} 样手艺。没有人知道浪哪天来，你也不需要知道。`); if (r.c.mix.moment && m.gone.length >= 3) add(4.8, 'scorecard', `错过了 ${m.gone.length} 个日子，雪球还剩 ${wan(r.worth())} 万`, '雪球不会替你教孩子骑车。多少算够，只有你自己的记分卡能回答。'); else if (r.c.mix.moment && m.lived.length >= 4) add(3.4, 'scorecard', `过了 ${m.lived.length + m.wish} 个好日子`, '外面的人只看得见雪球多大。里面亮着几盏灯，你自己知道。'); if (r.zhou.busts && r.hasZhou && !m.called) add(3.5, 'zero', `老周被追了 ${r.zhou.busts} 次债`, '他看得很准，也很敢。可借来的钱不许他等到春天。'); if (!m.in) add(20, 'payself', '你一分钱都没投进去', '工资在手里不会长大。看到镶金边的雪，按住试试。');
   const lastTold = mem.get('told2', []), mst = r.school ? school(r.school).models : []; for (const o of out) { if (!codex.includes(o.id)) o.w += 3.2; if (mst.includes(o.id)) o.w += 1.2; const k = lastTold.indexOf(o.id); if (k >= 0 && o.w < 14) o.w -= 4.2 - k * .25; } const seen = new Set(), pickd = out.sort((a, b) => b.w - a.w).filter(o => !seen.has(o.id) && seen.add(o.id)).slice(0, r.c.years > 12 ? 4 : 2); mem.set('told2', [...pickd.map(o => o.id), ...lastTold.filter(i => !pickd.some(o => o.id === i))].slice(0, 10)); return pickd;
 }
-import { CARDS } from './cards.js?v=6'; const CARD = id => CARDS.find(c => c.id === id);
+import { CARDS } from './cards.js?v=7'; const CARD = id => CARDS.find(c => c.id === id);
 let beat = null;
 // 差一点的那盏灯，说清楚差多少
 function almost(r, j) { const m = r.m, w = r.worth(), d = { snow1: () => `平均花了 ${(m.in / Math.max(.01, m.got)).toFixed(2)} 元，降到 0.95 元就亮`, snow2: () => m.hits < 4 ? `只撞上 ${m.hits} 个` : '', pit1: () => `搭了 ${m.pitOk} 座`, pit2: () => `碎了 ${wan(m.lost)} 万`, weather1: () => `现在是 ${Math.round(m.storm / Math.max(1, m.in) * 100)}%`, weather2: () => `差 ${wan(r.sis.B + r.sis.C - w)} 万`, fork2: () => `现在够付 ${Math.round(r.passive() / r.expense * 100)}%`, rope1: () => `差 ${wan(r.zhou.B + r.zhou.C - r.zhou.loan - w)} 万`, rope2: () => m.called ? `被追了 ${wan(m.called)} 万` : `差 ${wan(r.sis.B + r.sis.C - w)} 万`, long1: () => `走到了 ${Math.round(r.passive() / r.expense * 100)}%`, wave1: () => `歇了 ${Math.round(m.off * 12)} 个月`, wave2: () => `好日子 ${m.lived.length} 个，${w > r.sis.B + r.sis.C ? '已经赢了林姐' : `离林姐差 ${wan(r.sis.B + r.sis.C - w)} 万`}`, long2: () => `好日子 ${m.lived.length + m.wish} 个` }[(course.id === 'daily' ? 'long' : course.id) + j]; return d ? d() : ''; }
