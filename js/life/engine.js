@@ -1,6 +1,6 @@
 // 二十年的生活。没有比喻：钱是钱，照片是照片，账单是账单。单位：万元，全程按今天的钱算（已扣掉涨价）
-import { echo } from './echo.js?v=12';
-import { CARDS } from './cards.js?v=12';
+import { echo } from './echo.js?v=13';
+import { CARDS } from './cards.js?v=13';
 // 自己当老板以后，就不会再遇到的事
 const JOB = ['boss', 'hop', 'intern', 'cut', 'out', 'leave', 'young', 'three', 'lovejob', 'master', 'bonus', 'partner2'];
 const ALL = Object.entries(CARDS), OPEN = ALL.filter(([, c]) => !c.q), NONE = [], KEY = Object.fromEntries(ALL.map(([k, c]) => [k, c.o.map((_, i) => k + i)]));

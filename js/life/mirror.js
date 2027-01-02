@@ -1,5 +1,5 @@
 // 从这个人的选择里学出他的倾向，再让“他”把二十年重过一千遍。全部在本机算
-import { Life, vals, from, replay } from './engine.js?v=12';
+import { Life, vals, from, replay } from './engine.js?v=13';
 export const GOALS = [
   { id: 'time', say: '不用定闹钟，今天做什么，自己说了算', n: '时间归自己', ok: 1, more: 1.5, cap: 2.8, f: v => `${Math.floor(v * 100 + 1e-6)}%`, unit: '资产带来的钱，够付开销的几成', need: '资产带来的钱，够付全部开销', hud: s => `不上班，也够付 ${Math.round(s.cover() * 100)}% 的开销` },
   { id: 'days', say: '该陪的人都陪到了，该过的日子都过了', n: '日子没错过', ok: 8, more: 11, cap: 15, f: v => `${Math.round(v)} 张`, unit: '墙上的照片', need: '墙上至少有八张照片', hud: s => `墙上 ${s.photos.length} 张照片` },
